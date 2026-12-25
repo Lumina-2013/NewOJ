@@ -4,6 +4,7 @@ import {
   base,
   contests,
   questions,
+  contestProgress,
   statement,
   profile,
   records,
@@ -54,6 +55,7 @@ export function submission(html, problem, language, source) {
 export class School {
   cookies = new Map()
   gids = new Map()
+  slots = new Map()
   sids = new Set()
   busy = false
   async request(path, data, referer = 'index.php', hops = 0) {
@@ -167,7 +169,22 @@ export class School {
         if (numeric(p.page)) return contests(await this.request('contest.php?page=' + p.page))
         break
       case 'questions':
-        if (numeric(p.cid)) return questions(await this.request('contest.php?cid=' + p.cid), p.cid)
+        if (numeric(p.cid)) {
+          const rows = questions(await this.request('contest.php?cid=' + p.cid), p.cid, this.gids)
+          this.slots.set(p.cid, rows)
+          return rows
+        }
+        break
+      case 'progress':
+        if (this.slots.has(p.cid)) {
+          const query = new URLSearchParams({ user_id: this.user, cid: p.cid })
+          return contestProgress(
+            await this.request('status.php?' + query),
+            this.user,
+            this.slots.get(p.cid),
+            this.gids
+          )
+        }
         break
       case 'problem': {
         const key = target(p)

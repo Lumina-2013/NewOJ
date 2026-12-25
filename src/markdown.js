@@ -2,12 +2,16 @@ import MarkdownIt from 'markdown-it'
 import { katex } from '@mdit/plugin-katex'
 import 'katex/dist/katex.min.css'
 import purifier from 'dompurify'
+import { combinedSamples } from './samples'
 const md = new MarkdownIt({ html: true, breaks: true }).use(katex, {
   throwOnError: false,
   trust: false,
   delimiters: 'all',
   maxSize: 15,
 })
+export function embeddedSamples(sections) {
+  return sections.flatMap((s) => (s.md ? combinedSamples(md.parse(s.md, {})) : []))
+}
 const allow = [
   'div',
   'span',

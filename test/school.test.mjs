@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   contests,
+  contestProgress,
   questions,
   statement,
   profile,
@@ -17,6 +18,23 @@ const home =
 const list =
   '<div id="main"><a href="problem.php?cid=52&pid=0">A</a><a href="problem.php?cid=52&pid=0">求和</a><a href="problem.php?cid=52&pid=1">B</a><a href="problem.php?cid=7&pid=0">C</a></div>'
 const prob = { cid: '52', pid: '0' }
+test('同一个代码块里的输入输出可生成独立样例，忽略说明和源码', () => {
+  const body = [
+    '### 输入输出样例',
+    '**样例 #1**',
+    '~~~\n输入：\n2 1\n7 -9\n输出：\n-2\n~~~',
+    '**样例 #2**',
+    '~~~text\nInput: 1\nOutput: 0\n~~~',
+    '~~~\nint x;\n输入：\n0\n输出：\n0\n~~~',
+    '### 样例解释',
+    '输入：不能当成数据',
+  ].join('\n\n')
+  const data = statement('<div id="description"><div class="md">' + body + '</div></div>')
+  assert.deepEqual(data.examples, [
+    { input: '2 1\n7 -9', output: '-2' },
+    { input: '1', output: '0' },
+  ])
+})
 test('LBOJ mixed links and numbered Markdown examples', () => {
   const rows = questions(list.replace('>A</a>', '>A</a><a href="problem.php?id=1357">A</a>'), '52')
   assert.equal(rows.length, 2)
@@ -43,6 +61,26 @@ const row = (sid, name, pid) =>
   '">题目</a></td><td result="4"></td></tr>'
 const log =
   '<table>' + row('254', 'student', 0) + row('256', 'another', 0) + row('255', 'student', 1) + '</table>'
+test('题单按本人和比赛统计，保留已通过状态，区分错误、未交、评测中和记录不全', () => {
+  const slots = ['0', '1', '2', '3'].map((pid) => ({ ...prob, pid }))
+  const fail = (sid, pid) => row(sid, 'student', pid).replace('result="4"', 'result="6"')
+  const html =
+    '<table>' +
+    row('9', 'student', 0) +
+    fail('10', 0) +
+    fail('11', 1) +
+    row('12', 'other', 1) +
+    row('13', 'student', 2).replace('cid=52', 'cid=51') +
+    row('14', 'student', 3).replace('result="4"', 'result="3"') +
+    '</table>'
+  const result = contestProgress(html, 'student', slots, new Map())
+  assert.deepEqual(result, { 0: 'ac', 1: 'failed', 2: 'unknown', 3: 'pending' })
+  assert.equal(contestProgress(log, 'student', slots, new Map())[2], 'none')
+  assert.equal(
+    contestProgress(log + '<a href="status.php?top=254">下一页</a>', 'student', slots, new Map())[2],
+    'unknown'
+  )
+})
 
 test('pagination, deduplication and zero-based contest numbers', () => {
   assert.deepEqual(contests(home), { items: [{ cid: '52', title: '练习', state: '进行中' }], pages: 2 })

@@ -1,6 +1,8 @@
 import { load } from 'cheerio'
 import Turndown from 'turndown'
 import MarkdownIt from 'markdown-it'
+import { combinedSamples } from '../src/samples.js'
+import { summarize } from '../src/progress.js'
 export const base = 'http://lboj.com.cn/'
 export const numeric = (x) => /^\d{1,12}$/.test(String(x))
 const clean = (x) => x.text().trim().replace(/\s+/g, ' ')
@@ -28,7 +30,7 @@ export function contests(html) {
   })
   return { items: [...entries.values()], pages }
 }
-export function questions(html, cid) {
+export function questions(html, cid, gids) {
   const $ = load(html),
     items = new Map()
   $('#main a[href*="problem.php"],table a[href*="problem.php"]').each((_, el) => {
@@ -39,6 +41,10 @@ export function questions(html, cid) {
     if (q.has('cid') && q.get('cid') !== cid) return
     const key = numeric(pid) ? pid : numeric(id) ? 'id' + id : null
     if (!key) return
+    if (gids && numeric(pid)) {
+      const gid = params(a.closest('tr').find('a[href*="problem.php?id="]').first()).get('id')
+      if (numeric(gid)) gids.set(target({ cid, pid }), gid)
+    }
     const title = clean(a),
       prior = items.get(key)
     if (!prior || prior.title.length < title.length) items.set(key, { cid, pid: key, title })
@@ -172,7 +178,16 @@ export function statement(html) {
     for (const { md } of sections) {
       if (!md) continue
       let group
-      for (const token of parser.parse(md, {})) {
+      const tokens = parser.parse(md, {})
+      const pairs = combinedSamples(tokens)
+      if (pairs.length) {
+        for (const pair of pairs) {
+          inputs.push(pair.input)
+          outputs.push(pair.output)
+        }
+        continue
+      }
+      for (const token of tokens) {
         if (token.type === 'inline' && token.content.length < 45) {
           const title = token.content
           if (/输入.*输出|input.*output/i.test(title)) group = null
@@ -253,7 +268,7 @@ export const verdicts = [
   '运行完成',
   '等待人工确认',
 ]
-export function records(html, who, p, gid) {
+function userRecords(html, who) {
   const $ = load(html),
     items = []
   $('table tr').each((_, el) => {
@@ -263,15 +278,50 @@ export function records(html, who, p, gid) {
     const uid = params(row.find('a[href*="userinfo.php"]').first()).get('user') || clean(cols.eq(1))
     const sid = clean(cols.eq(0)).match(/^\d+/)?.[0]
     if (!numeric(sid) || uid.toLowerCase() !== who.toLowerCase()) return
-    if (!(q.get('cid') === p.cid && q.get('pid') === p.pid) && !(gid && q.get('id') === gid)) return
     const code = row.find('[result]').attr('result')
     items.push({
+      q,
       sid,
       label: verdicts[code] || clean(cols.eq(3)),
       date: clean(row).match(/\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?/)?.[0],
     })
   })
-  return items.sort((a, b) => b.sid - a.sid)
+  const more = $('a[href*="top="],a[href*="page="],a[href*="bottom="]')
+    .toArray()
+    .some(
+      (el) =>
+        /(?:下一页|下页|更早|Next|Older|^>+$|»)/i.test(clean($(el))) ||
+        /status\.php.*(?:top|page|bottom)=\d+/.test($(el).attr('href'))
+    )
+  return {
+    items: items.sort((a, b) => b.sid - a.sid),
+    complete: !!$('table').length && !more && items.length < 20,
+  }
+}
+function matchesSlot(q, p, gid) {
+  if (q.has('cid')) return q.get('cid') === p.cid && q.get('pid') === p.pid
+  return !!gid && q.get('id') === gid
+}
+export function records(html, who, p, gid) {
+  return userRecords(html, who)
+    .items.filter(({ q }) => matchesSlot(q, p, gid))
+    .map(({ q, ...item }) => item)
+}
+export function contestProgress(html, who, slots, gids) {
+  const { items, complete } = userRecords(html, who)
+  const known = new Map(
+    slots.map((p) => [p.pid, p.pid.startsWith('id') ? p.pid.slice(2) : gids.get(target(p))])
+  )
+  const mapped = items.every(({ q }) => slots.some((p) => matchesSlot(q, p, known.get(p.pid))))
+  return Object.fromEntries(
+    slots.map((p) => [
+      p.pid,
+      summarize(
+        items.filter(({ q }) => matchesSlot(q, p, known.get(p.pid))),
+        complete && mapped
+      ),
+    ])
+  )
 }
 export function status(raw) {
   const [n, memory, time, , score] = raw.trim().split(',')

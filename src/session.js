@@ -1,5 +1,6 @@
 import { ref, reactive, computed } from 'vue'
 import { demo, examples } from './examples'
+import { summarize } from './progress'
 const prefix = 'newoj-'
 const remote = import.meta.env.VITE_BRIDGE_ORIGIN
 export const needsBridge = location.hostname === 'lumina-2013.github.io' && !remote
@@ -84,7 +85,12 @@ export function useSchool(notify) {
     if (cache.has(key)) return Promise.resolve(cache.get(key))
     if (pending.has(key)) return pending.get(key)
     const request = api('problem', { cid: item.cid, pid: item.pid })
-      .then((data) => {
+      .then(async (data) => {
+        // Web clients can be newer than a running local bridge.
+        if (!data.examples?.length && !data.sections.some((s) => s.examples?.length)) {
+          const { embeddedSamples } = await import('./markdown')
+          data.examples = embeddedSamples(data.sections)
+        }
         if (cache.size >= 64) cache.delete(cache.keys().next().value)
         cache.set(key, data)
         return data
@@ -110,9 +116,45 @@ export function useSchool(notify) {
     }
   }
   const target = computed(() => ({ cid: problem.value.cid, pid: problem.value.pid }))
+  const progress = ref({})
+  let progressId = 0
+  function mark(item, status) {
+    const key = item.cid + '/' + item.pid
+    if (progress.value[key] === 'ac') return
+    if (['offline', 'unknown'].includes(status) && ['pending', 'failed'].includes(progress.value[key])) return
+    progress.value[key] = status
+  }
+  async function refreshProgress(rows) {
+    if (!rows.length || rows[0].cid === 'demo' || !token.value) return
+    const id = ++progressId
+    const cid = rows[0].cid
+    try {
+      const data = await api('progress', { cid })
+      if (id === progressId) for (const row of rows) mark(row, data[row.pid] || 'unknown')
+    } catch (e) {
+      if (id !== progressId) return
+      if (!e.message.includes('请求参数不正确')) {
+        for (const row of rows) mark(row, 'offline')
+        return
+      }
+      // A running bridge from an earlier release only supports per-problem history.
+      for (const row of rows) {
+        if (id !== progressId || modal.value !== 'questions') break
+        if (progress.value[cid + '/' + row.pid] === 'ac') continue
+        try {
+          const history = await api('history', { cid, pid: row.pid })
+          if (id === progressId) mark(row, summarize(history))
+        } catch {
+          if (id === progressId) mark(row, 'offline')
+        }
+      }
+    }
+  }
   let revision = 0,
     syncId = 0
   function reset() {
+    ++progressId
+    progress.value = {}
     ++syncId
     ++revision
     ++preloadId
@@ -206,6 +248,7 @@ export function useSchool(notify) {
     if (name === 'questions') {
       selected.value = assignment.value
       questions.value = problems.value
+      if (questions.value.length) refreshProgress(questions.value)
     }
   }
   async function login() {
@@ -229,7 +272,9 @@ export function useSchool(notify) {
     }
   }
   async function choose(item, silent = false) {
-    open(silent ? '' : 'questions')
+    open('')
+    if (!silent) modal.value = 'questions'
+    ++progressId
     ++preloadId
     const id = revision
     selected.value = item
@@ -239,6 +284,7 @@ export function useSchool(notify) {
       const data = item.cid === 'demo' ? examples : await api('questions', { cid: item.cid })
       if (id === revision) {
         questions.value = data
+        if (!silent) refreshProgress(data)
         if (item.cid !== 'demo') preload(data)
       }
     } catch (e) {
@@ -331,6 +377,8 @@ export function useSchool(notify) {
     favorites,
     favorite,
     practice,
+    progress,
+    mark,
     days,
     api,
     user,

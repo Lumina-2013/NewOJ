@@ -59,6 +59,7 @@ import './polish.css'
 const Editor = defineAsyncComponent(() => import('./Editor.vue'))
 import { demo, starter, code } from './examples'
 import { statementMarkdown } from './statement'
+import { statusNames, summarize } from './progress'
 import { useSchool, letter, read, write, bridge, needsBridge } from './session'
 const render = ref(null)
 const showingStars = ref(false)
@@ -78,6 +79,8 @@ const {
   favorites,
   favorite,
   practice,
+  progress,
+  mark,
   days,
   list,
   user,
@@ -280,6 +283,12 @@ function run() {
   if (sending.value || !test.value) return
   practice()
   const { input, output, custom } = test.value
+  if (
+    !input.trim() &&
+    /\b(?:cin\s*>>|scanf\s*\(|getchar\s*\(|getline\s*\(\s*(?:std::)?cin)/.test(source.value)
+  ) {
+    notify('当前输入为空，程序可能读不到数据。可在测试用例中填写输入。')
+  }
   const index = current.value
   const runningSource = source.value
   tab('result')
@@ -316,6 +325,11 @@ function run() {
     }
     clearTimeout(timeout)
     running.value = false
+    if (data.error?.includes('memory access out of bounds')) {
+      data.error = !input.trim()
+        ? '当前测试输入为空。请检查输入是否完整，再检查数组下标。\n' + data.error
+        : '程序访问了无效内存，请检查输入格式、数组下标和递归深度。\n' + data.error
+    }
     const cmp = (x) =>
       x
         .replaceAll('\r', '')
@@ -359,6 +373,7 @@ async function records() {
   }
   try {
     const rows = await api('history', target.value)
+    if (id === slug.value) mark(target.value, summarize(rows))
     if (id !== slug.value) return
     history.value = rows
     historyMsg.value = rows.length ? '' : '本题还没有提交记录'
@@ -398,6 +413,7 @@ async function judge(sid) {
       const info = await api('result', { sid })
       if (counter !== id) return
       result.value = { ...info, sid, ok: info.done ? info.code === 4 : undefined }
+      mark(target.value, !info.done ? 'pending' : info.code === 4 ? 'ac' : 'failed')
       if (info.done) {
         if (left.value === 'history') records()
         return
@@ -964,13 +980,19 @@ onBeforeUnmount(() => {
             <button
               v-for="(item, i) in questions"
               :key="item.pid"
-              class="row"
+              class="row question-row"
+              :aria-current="item.cid === problem.cid && item.pid === problem.pid ? 'true' : undefined"
               :disabled="loading"
               @click="change(i, true)"
             >
-              <b>{{ letter(i) }}</b>{{ item.title
-              }}<small v-if="item.cid === problem.cid && item.pid === problem.pid">当前</small
-              ><ChevronRight />
+              <b>{{ letter(i) }}</b><span>{{ item.title }}</span>
+              <small v-if="item.cid !== 'demo'" class="verdict" :class="progress[item.cid + '/' + item.pid]">
+                <CheckCircle2 v-if="progress[item.cid + '/' + item.pid] === 'ac'" />
+                <CircleAlert v-else-if="progress[item.cid + '/' + item.pid] === 'failed'" />
+                {{ statusNames[progress[item.cid + '/' + item.pid] || 'loading'] }}
+              </small>
+              <small v-else-if="item.cid === problem.cid && item.pid === problem.pid">当前</small>
+              <ChevronRight />
             </button>
             <p v-if="!questions.length && !loading && !error">没有可读取的题目，比赛可能未开放或需要权限。</p>
           </div>

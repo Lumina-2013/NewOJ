@@ -125,6 +125,10 @@ onMounted(() => {
       syntaxHighlighting(colors),
       keymap.of([indentWithTab]),
       dynamic.of(config()),
+      // CodeMirror draws the selection behind the lines. An opaque current row hides its end.
+      EditorView.editorAttributes.of((v) =>
+        v.state.selection.ranges.some((range) => !range.empty) ? { class: 'has-selection' } : {}
+      ),
       EditorView.contentAttributes.of({ 'aria-label': '代码编辑器', spellcheck: 'false' }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) emit('update:modelValue', update.state.doc.toString())

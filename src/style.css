@@ -645,6 +645,10 @@ textarea {
   background: var(--active);
   color: var(--code);
 }
+.editor .has-selection .cm-activeLine,
+.editor .has-selection .cm-activeLineGutter {
+  background: transparent;
+}
 .editor .cm-selectionBackground,
 .editor .cm-focused .cm-selectionBackground {
   background: #ffb77760 !important;

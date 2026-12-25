@@ -1,5 +1,15 @@
 .work.panel{view-transition-name:ide}
 .paper.panel{view-transition-name:statement}
+.rows .question-row{gap:10px}
+.question-row[aria-current=true]{background:var(--tint)}
+.question-row > b{min-width:16px}
+.question-row > span{min-width:0;overflow-wrap:anywhere;line-height:1.55}
+.question-row .verdict{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;font-size:12px;font-weight:550;color:var(--muted);padding:4px 7px;border-radius:7px;background:var(--soft)}
+.verdict svg.lucide{width:14px;height:14px}
+.question-row .verdict.ac{color:var(--green);background:var(--mint)}
+.question-row .verdict.failed{color:var(--rose);background:color-mix(in srgb,var(--rose) 10%,var(--surface))}
+.question-row .verdict.pending{color:var(--accent);background:var(--tint)}
+@media(max-width:480px){.rows .question-row{gap:6px;padding-inline:6px}.question-row>svg:last-child{display:none}}
 .paper .copy-statement{height:32px;min-width:32px;padding:0 7px;gap:6px;font-size:13px;color:var(--muted);margin-right:5px;flex:none}
 .copy-statement svg.lucide{width:16px;height:16px}
 .copy-statement span{min-width:4em}
