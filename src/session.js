@@ -25,6 +25,7 @@ export function write(key, value) {
 export const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1))
 export function useSchool(notify) {
   const home = ref(true)
+  const homeTab = ref('home')
   const recent = ref([])
   const days = ref([])
   const favorites = ref([])
@@ -139,7 +140,11 @@ export function useSchool(notify) {
       }
       // A running bridge from an earlier release only supports per-problem history.
       for (const row of rows) {
-        if (id !== progressId || modal.value !== 'questions') break
+        if (
+          id !== progressId ||
+          (modal.value !== 'questions' && !(home.value && homeTab.value === 'assignments'))
+        )
+          break
         if (progress.value[cid + '/' + row.pid] === 'ac') continue
         try {
           const history = await api('history', { cid, pid: row.pid })
@@ -236,6 +241,7 @@ export function useSchool(notify) {
     }
   }
   function open(name) {
+    if (name === 'assignments') return goHome('assignments')
     ++revision
     loading.value = false
     modal.value = name
@@ -262,7 +268,7 @@ export function useSchool(notify) {
       sessionStorage.setItem('newoj-token', result.token)
       sessionStorage.setItem('newoj-user', result.user)
       loadPersonal()
-      goHome()
+      goHome(homeTab.value === 'assignments' ? 'assignments' : 'home')
       sync(result)
     } catch (e) {
       error.value = e.message
@@ -271,7 +277,7 @@ export function useSchool(notify) {
       authBusy.value = false
     }
   }
-  async function choose(item, silent = false) {
+  async function choose(item, silent = false, inline = false) {
     open('')
     if (!silent) modal.value = 'questions'
     ++progressId
@@ -284,7 +290,7 @@ export function useSchool(notify) {
       const data = item.cid === 'demo' ? examples : await api('questions', { cid: item.cid })
       if (id === revision) {
         questions.value = data
-        if (!silent) refreshProgress(data)
+        if (!silent || inline) refreshProgress(data)
         if (item.cid !== 'demo') preload(data)
       }
     } catch (e) {
@@ -330,11 +336,13 @@ export function useSchool(notify) {
       if (id === revision) loading.value = false
     }
   }
-  function goHome() {
+  function goHome(tab = 'home', push = true) {
     open('')
-    if (location.hash && location.hash !== '#/') window.history.pushState(null, '', '#/')
+    const hash = tab === 'home' ? '#/' : '#/' + tab
+    if (push && (location.hash || '#/') !== hash) window.history.pushState(null, '', hash)
+    homeTab.value = tab
     home.value = true
-    document.title = '首页 · NewOJ'
+    document.title = { home: '首页', assignments: '比赛作业', stars: '收藏' }[tab] + ' · NewOJ'
   }
   async function resume(record) {
     if (loading.value) return
@@ -350,7 +358,11 @@ export function useSchool(notify) {
   }
   function route() {
     const match = location.hash.match(/^#\/work\/(demo|\d+)\/((?:id)?\d+)$/)
-    if (!match) return goHome()
+    if (!match)
+      return goHome(
+        location.hash === '#/assignments' ? 'assignments' : location.hash === '#/stars' ? 'stars' : 'home',
+        false
+      )
     const [, cid, pid] = match
     if (cid !== 'demo' && !token.value) {
       goHome()
@@ -370,6 +382,7 @@ export function useSchool(notify) {
   }
   return {
     home,
+    homeTab,
     goHome,
     resume,
     route,

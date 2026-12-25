@@ -5,9 +5,10 @@ import { guides } from './guides'
 import { basicSetup } from 'codemirror'
 import { EditorState, Compartment } from '@codemirror/state'
 import { indentWithTab, undo, redo } from '@codemirror/commands'
-import { cpp, cppLanguage } from '@codemirror/lang-cpp'
+import { cpp } from '@codemirror/lang-cpp'
 import { HighlightStyle, syntaxHighlighting, indentUnit } from '@codemirror/language'
-import { snippetCompletion, completeAnyWord, acceptCompletion } from '@codemirror/autocomplete'
+import { autocompletion, closeCompletion, acceptCompletion } from '@codemirror/autocomplete'
+import { smartComplete } from './complete.js'
 import { tags as t } from '@lezer/highlight'
 
 const props = defineProps(['modelValue', 'settings', 'language'])
@@ -54,36 +55,18 @@ const colors = HighlightStyle.define([
   { tag: [t.operator], color: 'var(--rose)' },
   { tag: [t.variableName, t.propertyName, t.punctuation], color: 'var(--code)' },
 ])
-const options =
-  'int char long float double bool void const return for if else while do switch case break continue struct unsigned static sizeof printf scanf puts getchar putchar strlen memset malloc free'
-    .split(' ')
-    .map((label) => ({ label, type: 'keyword' }))
-if (props.language === 'cpp')
-  options.push(
-    ...'std cin cout endl vector map set unordered_map unordered_set multiset priority_queue queue stack string pair make_pair push_back emplace_back lower_bound upper_bound sort reverse insert begin end find min max swap size erase ios namespace using auto template class typedef include iostream algorithm'
-      .split(' ')
-      .map((label) => ({ label, type: 'variable' }))
-  )
-options.push(
-  snippetCompletion('for (int ${i} = 0; ${i} < ${n}; ${i}++) {\n\t${}\n}', {
-    label: 'for',
-    detail: '循环',
-    type: 'text',
-    boost: 10,
-  }),
-  snippetCompletion('if (${condition}) {\n\t${}\n}', { label: 'if', detail: '条件判断', type: 'text' }),
-  snippetCompletion('while (${condition}) {\n\t${}\n}', { label: 'while', detail: '循环', type: 'text' })
-)
-function complete(ctx) {
-  const word = ctx.matchBefore(/[a-zA-Z_]\w*/)
-  if (!word && !ctx.explicit) return null
-  return { from: word?.from ?? ctx.pos, options, validFor: /^\w*$/ }
-}
+const complete = smartComplete(props.language)
 function config() {
   const { tab, wrap, dark } = props.settings
   return [
     indentUnit.of(' '.repeat(tab)),
     EditorState.tabSize.of(tab),
+    autocompletion({
+      override: props.settings.complete ? [complete] : [],
+      activateOnTyping: props.settings.complete,
+      activateOnTypingDelay: 90,
+      maxRenderedOptions: 36,
+    }),
     wrap ? EditorView.lineWrapping : [],
     EditorView.theme({}, { dark }),
   ]
@@ -120,8 +103,6 @@ onMounted(() => {
       basicSetup,
       guides,
       cpp(),
-      cppLanguage.data.of({ autocomplete: complete }),
-      cppLanguage.data.of({ autocomplete: completeAnyWord }),
       syntaxHighlighting(colors),
       keymap.of([indentWithTab]),
       dynamic.of(config()),
@@ -144,6 +125,7 @@ onMounted(() => {
 watch(
   () => props.settings,
   () => {
+    if (!props.settings.complete) closeCompletion(view)
     view.dispatch({ effects: dynamic.reconfigure(config()) })
     view.requestMeasure()
   },

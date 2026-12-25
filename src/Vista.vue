@@ -1,12 +1,68 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onBeforeUnmount } from 'vue'
+defineProps(['night'])
+defineEmits(['toggle'])
+const sky = ref(),
+  flying = ref(false),
+  waves = ref([])
+let uid = 0,
+  frame,
+  hopTimer,
+  flightTimer
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+function move(x, y) {
+  cancelAnimationFrame(frame)
+  if (reduce.matches) return
+  frame = requestAnimationFrame(() => {
+    sky.value?.style.setProperty('--dx', x + 'px')
+    sky.value?.style.setProperty('--dy', y + 'px')
+  })
+}
+function look(e) {
+  if (e.pointerType === 'touch' || reduce.matches) return
+  const r = e.currentTarget.getBoundingClientRect()
+  move(((e.clientX - r.left) / r.width - 0.5) * 18, ((e.clientY - r.top) / r.height - 0.5) * 9)
+}
+function rest() {
+  move(0, 0)
+}
+defineExpose({ look, rest })
 const jump = ref(false)
 function pet() {
   jump.value = true
+  clearTimeout(hopTimer)
+  hopTimer = setTimeout(() => (jump.value = false), 700)
 }
+function fly() {
+  flying.value = true
+  clearTimeout(flightTimer)
+  flightTimer = setTimeout(() => (flying.value = false), 2300)
+}
+function splash(event) {
+  if (reduce.matches) return
+  const point = event.detail
+    ? new DOMPoint(event.clientX, event.clientY).matrixTransform(sky.value.getScreenCTM().inverse())
+    : { x: 506, y: 231 }
+  waves.value = [...waves.value.slice(-4), { x: point.x, y: point.y, id: ++uid }]
+}
+function clearWave(id) {
+  waves.value = waves.value.filter((w) => w.id !== id)
+}
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  clearTimeout(hopTimer)
+  clearTimeout(flightTimer)
+})
 </script>
 <template>
-  <svg class="vista" viewBox="0 0 900 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <svg
+    ref="sky"
+    class="vista"
+    viewBox="0 0 900 280"
+    xmlns="http://www.w3.org/2000/svg"
+    role="group"
+    aria-label="山湖风景"
+  >
     <defs>
       <linearGradient id="orb" x2="0" y2="1">
         <stop stop-color="#fffdf3" />
@@ -45,59 +101,107 @@ function pet() {
         <circle r="1.7" fill="#ff9a12" />
       </g>
     </defs>
+    <g class="constellation" aria-hidden="true">
+      <path
+        v-for="i in 27"
+        :key="i"
+        fill="#fff9cd"
+        d="M0 -4L1 -1 4 0 1 1 0 4 -1 1 -4 0 -1 -1Z"
+        :transform="
+          'translate(' +
+          (285 + ((i * 139) % 550)) +
+          ' ' +
+          (9 + ((i * i * 31) % 97)) +
+          ') scale(' +
+          ((i % 3) * 0.3 + 0.42) +
+          ')'
+        "
+        :style="{ animationDelay: -i * 0.45 + 's' }"
+      />
+      <path class="meteor" d="M570 0l90 -28 -86 31Z" fill="#fff2c4" />
+    </g>
+    <g
+      role="button"
+      tabindex="0"
+      class="sun hotspot"
+      :aria-label="night ? '切换为日景' : '切换为夜景'"
+      @click="$emit('toggle')"
+      @keydown.enter.prevent="$emit('toggle')"
+      @keydown.space.prevent="$emit('toggle')"
+    >
+      <title>{{ night ? '点月亮看日出' : '点太阳看星空' }}</title>
+      <circle cx="582" cy="103" r="78" fill="#fff6ca" :opacity="night ? 0.09 : 0.23" />
+      <circle cx="582" cy="103" r="62" fill="url(#orb)" class="sunlight" />
+      <path class="moon" d="M603 45a59 59 0 1 0 34 83A56 56 0 0 1 603 45" fill="#fff4d2" />
+    </g>
     <g class="scenery">
-      <circle cx="582" cy="103" r="78" fill="#fff6ca" opacity=".23" />
-      <circle cx="582" cy="103" r="62" fill="url(#orb)" />
-      <g fill="#fff8e5">
-        <g class="cloud far">
-          <use href="#cloud" transform="translate(153 50) scale(.97)" />
-          <use href="#cloud" transform="translate(584 59) scale(.76)" />
+      <g class="sky-depth">
+        <g fill="#fff8e5">
+          <g class="cloud far">
+            <use href="#cloud" transform="translate(153 50) scale(.97)" />
+            <use href="#cloud" transform="translate(584 59) scale(.76)" />
+          </g>
+          <g class="cloud">
+            <use href="#cloud" transform="translate(700 12) scale(.7)" />
+            <use href="#cloud" transform="translate(308 83) scale(.69)" />
+            <use href="#cloud" transform="translate(483 78) scale(.54)" />
+          </g>
+          <path d="M257 84h46l24 2h-50zm378 5h61l-15 2h-67zM489 98h73l-34 2h-49z" />
         </g>
-        <g class="cloud">
-          <use href="#cloud" transform="translate(700 12) scale(.7)" />
-          <use href="#cloud" transform="translate(308 83) scale(.69)" />
-          <use href="#cloud" transform="translate(483 78) scale(.54)" />
+        <g class="float-zone" transform="translate(334,27)">
+          <g
+            class="flight hotspot"
+            role="button"
+            tabindex="0"
+            aria-label="放飞热气球"
+            :class="{ flying }"
+            @click="fly"
+            @keydown.enter.prevent="fly"
+            @keydown.space.prevent="fly"
+          >
+            <title>点一下，放飞热气球</title>
+            <g class="balloon">
+              <rect x="-7" y="-9" width="66" height="75" fill="transparent" />
+              <path d="M6 13C11-6 41-5 46 13 51 27 38 37 31 46H21C14 36 2 28 6 13" fill="#ff7441" />
+              <path d="M24 0Q1 9 23 46h2Q14 12 24 0m4 0q23 9 1 46h-2Q38 12 28 0" fill="#fff3d4" />
+              <path d="m21 46 2 6h6l2-6" stroke="#a55632" fill="none" />
+              <path d="M22 51h8l-1 6h-6z" fill="#b14f38" />
+            </g>
+          </g>
         </g>
-        <path d="M257 84h46l24 2h-50zm378 5h61l-15 2h-67zM489 98h73l-34 2h-49z" />
-      </g>
-      <g class="float-zone" transform="translate(334,27)">
-        <g class="balloon">
-          <path d="M6 13C11-6 41-5 46 13 51 27 38 37 31 46H21C14 36 2 28 6 13" fill="#ff7441" />
-          <path d="M24 0Q1 9 23 46h2Q14 12 24 0m4 0q23 9 1 46h-2Q38 12 28 0" fill="#fff3d4" />
-          <path d="m21 46 2 6h6l2-6" stroke="#a55632" fill="none" />
-          <path d="M22 51h8l-1 6h-6z" fill="#b14f38" />
+        <g stroke="#b06344" stroke-linecap="round" stroke-width="2" fill="none">
+          <path class="bird" d="M425 66q7-1 11 5 2-8 10-9M459 49q8 0 12 6 2-8 11-9M485 67q6 0 8 4 2-5 8-6" />
         </g>
       </g>
-      <g stroke="#b06344" stroke-linecap="round" stroke-width="2" fill="none">
-        <path class="bird" d="M425 66q7-1 11 5 2-8 10-9M459 49q8 0 12 6 2-8 11-9M485 67q6 0 8 4 2-5 8-6" />
+      <g class="mountains">
+        <path
+          fill="#ffdaa8"
+          d="M0 145l110-17 42-20 23 5 37-10 12 4 60 20 54-13 10-5 31 11 59 11 54 10 26-8 36 5 32-12 42-6 33-18 22 4 31-10 46 17 40-16 23-13 36 8 41-14v170H0Z"
+        />
+        <path
+          fill="#ffc28b"
+          d="m0 197 158-49 63-12 10-8 50-6 86 28 80-30 36 14 72 19 29-16 81-14 20-10 38 11 53-2 44-25 80-10v145H0Z"
+        />
+        <path fill="url(#snowcap)" d="M176 192l114-33 40-12 39-15 42-28 6-1 13 1 39 25 65 27 76 20v39H176Z" />
+        <path
+          fill="#fff3d0"
+          d="m318 152 51-20 42-28 6-1 13 1 39 25 46 20-60-17 18 10-44-22 8 11-16-12-13 17 6-21-25 21 6-11-44 22 21-15z"
+        />
+        <path
+          fill="#ffa268"
+          opacity=".5"
+          d="M422 125l20 17 65 18-56-20 15 3-31-15 10 11zm-22 6-24 13-10 12 17-7z"
+        />
+        <path fill="#fff3cf" d="M272 155h66l28 3h-82zm146 1 56 1-25 3-48-1zM521 149h63l-15 2h-73Z" />
+        <path
+          fill="#ffae75"
+          d="m240 194 104-22 40-3 41 5 45 7 69-6 37-12 25-4 76-19 77-6 36-18 63 2 47-21v106H240z"
+        />
+        <path
+          fill="#ff9056"
+          d="m97 224 52-73 101-9 40 9 28 7 39 13 70 16 52 6 35-2 87-22 70-13 52-17 57 2 120-32v114z"
+        />
       </g>
-      <path
-        fill="#ffdaa8"
-        d="M0 145l110-17 42-20 23 5 37-10 12 4 60 20 54-13 10-5 31 11 59 11 54 10 26-8 36 5 32-12 42-6 33-18 22 4 31-10 46 17 40-16 23-13 36 8 41-14v170H0Z"
-      />
-      <path
-        fill="#ffc28b"
-        d="m0 197 158-49 63-12 10-8 50-6 86 28 80-30 36 14 72 19 29-16 81-14 20-10 38 11 53-2 44-25 80-10v145H0Z"
-      />
-      <path fill="url(#snowcap)" d="M176 192l114-33 40-12 39-15 42-28 6-1 13 1 39 25 65 27 76 20v39H176Z" />
-      <path
-        fill="#fff3d0"
-        d="m318 152 51-20 42-28 6-1 13 1 39 25 46 20-60-17 18 10-44-22 8 11-16-12-13 17 6-21-25 21 6-11-44 22 21-15z"
-      />
-      <path
-        fill="#ffa268"
-        opacity=".5"
-        d="M422 125l20 17 65 18-56-20 15 3-31-15 10 11zm-22 6-24 13-10 12 17-7z"
-      />
-      <path fill="#fff3cf" d="M272 155h66l28 3h-82zm146 1 56 1-25 3-48-1zM521 149h63l-15 2h-73Z" />
-      <path
-        fill="#ffae75"
-        d="m240 194 104-22 40-3 41 5 45 7 69-6 37-12 25-4 76-19 77-6 36-18 63 2 47-21v106H240z"
-      />
-      <path
-        fill="#ff9056"
-        d="m97 224 52-73 101-9 40 9 28 7 39 13 70 16 52 6 35-2 87-22 70-13 52-17 57 2 120-32v114z"
-      />
       <path fill="url(#lake)" d="M126 195h723v85H126z" />
       <path
         fill="#fffbcd"
@@ -120,6 +224,26 @@ function pet() {
           <path d="M-15 6h22m-7 3h14" stroke="#fffcdb" stroke-width="1.6" stroke-linecap="round" />
         </g>
       </g>
+      <g v-for="w in waves" :key="w.id" :transform="'translate(' + w.x + ' ' + w.y + ')'">
+        <g class="ripple" fill="none" stroke="#fffbee" @animationend.self="clearWave(w.id)">
+          <ellipse rx="43" ry="9" stroke-width="2.5" />
+          <ellipse rx="27" ry="5" stroke-width="2" />
+        </g>
+        <path class="fish" fill="#dd6235" d="M-8 0Q0 -9 9 0Q0 8 -8 0L-14 5V-6Z" />
+      </g>
+      <path
+        class="hotspot water"
+        role="button"
+        tabindex="0"
+        aria-label="轻点湖面"
+        @click="splash"
+        @keydown.enter.prevent="splash"
+        @keydown.space.prevent="splash"
+        d="M349 195H618L565 280H298Z"
+        fill="transparent"
+      >
+        <title>点湖面，找小鱼</title>
+      </path>
       <g fill="#f37842">
         <use href="#copse" transform="translate(227 150) scale(.5)" />
         <use href="#copse" transform="translate(256 166) scale(.35)" />
@@ -168,7 +292,19 @@ function pet() {
       <use href="#flower" transform="translate(662 230) scale(.7)" />
       <ellipse cx="721" cy="227" rx="51" ry="7" fill="#bd4822" opacity=".6" />
     </g>
-    <g class="kitty" @click="pet" :class="{ hop: jump }" @animationend.self="jump = false">
+    <g
+      class="kitty hotspot"
+      role="button"
+      tabindex="0"
+      aria-label="摸摸小猫"
+      @click="pet"
+      @keydown.enter.prevent="pet"
+      @keydown.space.prevent="pet"
+      :class="{ hop: jump }"
+      @animationend.self="jump = false"
+    >
+      <title>摸摸小猫</title>
+      <ellipse cx="718" cy="171" rx="51" ry="58" fill="transparent" />
       <g class="cat-tail" fill="none" stroke-width="16" stroke-linecap="round">
         <path d="M740 218q18 14 43 12t33 16q4 13 19 5" stroke="#c75628" stroke-width="19" />
         <path d="M740 218q18 14 43 12t33 16q4 13 19 5" stroke="#ff9939" />
@@ -204,8 +340,10 @@ function pet() {
           fill="#eb6424"
         />
         <path d="M676 128q-5 6-5 15l-5 4 4 2q2 19 26 20l14-6q-28-5-34-35" fill="#fff4d7" />
-        <ellipse class="eye" cx="681" cy="139" rx="3.2" ry="5.4" fill="#452e29" />
-        <circle cx="680" cy="137" r="1.15" fill="#fff" />
+        <g class="gaze">
+          <ellipse class="eye" cx="681" cy="139" rx="3.2" ry="5.4" fill="#452e29" />
+          <circle cx="680" cy="137" r="1.15" fill="#fff" />
+        </g>
         <ellipse cx="690" cy="149" rx="5.5" ry="3" fill="#ff8d63" />
         <path d="m669 146-4 1 3 3" fill="#542823" />
         <path
@@ -244,14 +382,169 @@ function pet() {
 }
 @media (max-width: 580px) {
   .float-zone {
-    transform: translate(638px, -41px);
+    transform: translate(708px, 6px) scale(1.15);
   }
   .vista {
     mask-image: linear-gradient(to right, transparent 5%, #000 28%);
   }
 }
-.dark .scenery {
-  filter: hue-rotate(195deg) saturate(0.8) brightness(0.81);
+.scenery {
+  transition: filter 0.65s;
+}
+.twilight .scenery {
+  filter: hue-rotate(201deg) saturate(0.69) brightness(0.78);
+}
+.hotspot {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+  outline: none;
+}
+.hotspot:focus-visible {
+  outline: 2px dashed #fc7837;
+  outline-offset: 3px;
+}
+.sky-depth,
+.mountains,
+.gaze,
+.sun {
+  transition: translate 0.6s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.sky-depth {
+  translate: var(--dx, 0px) var(--dy, 0px);
+}
+.mountains {
+  translate: calc(var(--dx, 0px) * 0.38) calc(var(--dy, 0px) * 0.26);
+}
+.gaze {
+  translate: calc(var(--dx, 0px) * 0.3) calc(var(--dy, 0px) * 0.4);
+}
+.sun {
+  translate: calc(var(--dx, 0px) * 0.24) 0;
+}
+.sunlight,
+.moon,
+.constellation {
+  transition:
+    opacity 0.55s,
+    transform 0.6s var(--ease);
+  transform-origin: 582px 103px;
+}
+.moon,
+.twilight .sunlight,
+.constellation {
+  opacity: 0;
+}
+.moon,
+.twilight .sunlight {
+  transform: translateY(65px) scale(0.55);
+}
+.twilight .moon,
+.twilight .constellation {
+  opacity: 1;
+  transform: none;
+}
+.constellation path {
+  animation: twinkle 2.8s infinite alternate ease-in-out;
+}
+.constellation .meteor {
+  animation: streak 8s infinite;
+  opacity: 0;
+}
+.sun:hover .sunlight,
+.twilight .sun:hover .moon {
+  scale: 1.05;
+  transform-origin: 582px 103px;
+}
+.flight:hover .balloon,
+.kitty:hover {
+  filter: drop-shadow(0 3px 6px #ffad5d99);
+}
+.flight.flying {
+  animation: lift 2.25s var(--ease) both;
+}
+.ripple {
+  animation: rings 0.98s ease-out forwards;
+}
+.fish {
+  animation: leap 0.76s linear forwards;
+}
+@keyframes lift {
+  0%,
+  100% {
+    transform: none;
+  }
+  38% {
+    transform: translate(57px, -130px) rotate(14deg);
+  }
+  39% {
+    opacity: 0;
+  }
+  40% {
+    transform: translate(-46px, 70px);
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  85% {
+    transform: translate(4px, -8px);
+  }
+}
+@keyframes rings {
+  0% {
+    transform: scale(0.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes leap {
+  0% {
+    opacity: 0;
+    transform: translate(-14px, 4px) rotate(-50deg);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-9px, -16px) rotate(-37deg);
+  }
+  46% {
+    opacity: 1;
+    transform: translate(3px, -25px) rotate(0);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(16px, 0) rotate(61deg);
+  }
+  86%,
+  100% {
+    opacity: 0;
+    transform: translate(16px, 4px);
+  }
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes streak {
+  0%,
+  79% {
+    opacity: 0;
+    transform: translate(175px, -30px);
+  }
+  83% {
+    opacity: 0.85;
+  }
+  93%,
+  100% {
+    opacity: 0;
+    transform: translate(-159px, 109px);
+  }
 }
 .cloud {
   animation: drift 26s ease-in-out infinite alternate;
@@ -432,8 +725,9 @@ function pet() {
   .love {
     display: none;
   }
-  .kitty {
-    pointer-events: none;
+  .ripple,
+  .fish {
+    display: none;
   }
 }
 </style>

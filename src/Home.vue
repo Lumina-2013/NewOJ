@@ -22,6 +22,7 @@ import './home.css'
 
 const props = defineProps([
   'active',
+  'dark',
   'user',
   'items',
   'syncing',
@@ -34,6 +35,12 @@ const props = defineProps([
 ])
 const emit = defineEmits(['resume', 'open', 'select', 'sync', 'favorite', 'back'])
 const now = ref(new Date())
+const twilight = ref(props.dark)
+const vista = ref()
+watch(
+  () => props.dark,
+  (dark) => (twilight.value = dark)
+)
 let interval
 onMounted(() => {
   interval = setInterval(() => (now.value = new Date()), 60000)
@@ -114,8 +121,13 @@ function launch() {
 <template>
   <div ref="scroller" class="home-scroll" role="main">
     <div class="dashboard">
-      <div class="welcome">
-        <Vista />
+      <div
+        class="welcome"
+        :class="{ twilight }"
+        @pointermove="vista?.look($event)"
+        @pointerleave="vista?.rest()"
+      >
+        <Vista ref="vista" :night="twilight" @toggle="twilight = !twilight" />
         <div class="greeting">
           <div class="today"><CalendarDays />{{ date }}</div>
           <h1>{{ greeting }}，{{ recent ? '欢迎回来' : '来写题吧' }}<span>！</span></h1>

@@ -14,10 +14,12 @@ header .brand:hover:not(:disabled){background:none;color:var(--ink)}
 .home-scroll{min-height:0;flex:1;overflow:auto;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}
 .dashboard{width:min(92%,var(--home-width));margin:28px auto 56px}
 .welcome{border-radius:23px;overflow:hidden;position:relative;height:clamp(230px,20vw,282px);background:linear-gradient(100deg,#fff5e9 9%,#ffedcf 43%,transparent 74%),linear-gradient(#ffc58b,#ffeabe 70%,#fba16a);isolation:isolate;display:flex;align-items:center;padding:0 5%;animation:landing .6s var(--ease) both}
-.dark .welcome{background:linear-gradient(100deg,#282439 15%,#39314a 40%,transparent 85%),linear-gradient(#242952,#71658c)}
+.welcome:before{content:'';position:absolute;z-index:-1;inset:0;opacity:0;transition:opacity .65s;background:linear-gradient(100deg,#282439 12%,#383153 41%,transparent 83%),linear-gradient(#292757,#60568d 48%,#ffb799)}
+.welcome.twilight:before{opacity:1}
+.welcome .greeting,.welcome .today,.welcome .last-item,.welcome .login-link{transition:color .45s}
 .welcome .vista{max-width:83%;object-fit:contain;object-position:bottom right}
 .greeting{position:relative;max-width:54%;color:#392b25}
-.dark .greeting{color:#fff6ef}
+.twilight .greeting{color:#fff6ef}
 .greeting>*{animation:landing .52s var(--ease) .09s both}
 .greeting h1{margin:14px 0 27px;max-width:100%;font-size:clamp(30px,2.8vw,42px);letter-spacing:-1.3px;line-height:1.34;font-weight:730;animation-delay:.14s}
 .greeting h1 span{color:var(--brand)}
@@ -32,7 +34,7 @@ header .brand:hover:not(:disabled){background:none;color:var(--ink)}
 .icon:hover svg:not(.spin){transform:scale(1.11)}
 .home-nav button:hover svg{transform:translateY(-2px)}
 .welcome-line .login-link,.last-item{font-size:14px;color:#865b40;gap:2px;font-weight:570}
-.dark .today,.dark .login-link,.dark .last-item{color:#e0d5e5}
+.twilight .today,.twilight .login-link,.twilight .last-item{color:#e0d5e5}
 .welcome-line .login-link:hover{background:transparent;color:var(--accent)}
 .login-link svg,.all-tasks svg{width:15px}
 .last-item,.recent button span,.entry-name,.entry-name small{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}

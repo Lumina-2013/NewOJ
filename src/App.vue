@@ -55,6 +55,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import Home from './Home.vue'
+import Assignments from './Assignments.vue'
 import './polish.css'
 const Editor = defineAsyncComponent(() => import('./Editor.vue'))
 import { demo, starter, code } from './examples'
@@ -62,7 +63,6 @@ import { statementMarkdown } from './statement'
 import { statusNames, summarize } from './progress'
 import { useSchool, letter, read, write, bridge, needsBridge } from './session'
 const render = ref(null)
-const showingStars = ref(false)
 const message = ref('')
 let timer
 function notify(text) {
@@ -72,6 +72,7 @@ function notify(text) {
 }
 const {
   home,
+  homeTab,
   goHome,
   resume,
   route,
@@ -96,12 +97,8 @@ const {
   assignment,
   problem,
   problems,
-  page,
-  pages,
-  search,
   syncing,
   syncError,
-  visible,
   target,
   api,
   logout,
@@ -113,7 +110,7 @@ const {
   restore,
 } = useSchool(notify)
 const settings = reactive({
-  ...{ font: 'JetBrains Mono', size: 15, tab: 4, wrap: false, dark: false },
+  ...{ font: 'JetBrains Mono', size: 15, tab: 4, wrap: false, dark: false, complete: true },
   ...read('settings', {}),
 })
 watch(settings, (x) => write('settings', x))
@@ -198,9 +195,13 @@ function toggleFocus() {
 const starred = computed(() =>
   favorites.value.some((x) => x.cid === problem.value.cid && x.pid === problem.value.pid)
 )
-function showHome(stars = false) {
-  showingStars.value = stars
-  goHome()
+const catalog = ref()
+function openTask(item) {
+  goHome('assignments')
+  catalog.value.reveal(item)
+}
+function showHome() {
+  goHome('home')
 }
 watch(home, async (value) => {
   if (value) return
@@ -208,7 +209,6 @@ watch(home, async (value) => {
   document.title = problem.value.title + ' · NewOJ'
   if (!render.value) render.value = (await import('./markdown')).render
 })
-watch(user, () => (showingStars.value = false))
 const locked = computed(() => loading.value || sending.value)
 const focused = computed(() => focus.value === 'code')
 const labels = {
@@ -519,20 +519,18 @@ onBeforeUnmount(() => {
         <img src="/logo.svg" alt="" />NewOJ
       </button>
       <nav v-if="home" class="home-nav">
-        <button :class="{ here: !showingStars }" @click="showHome()"><House />首页</button>
-        <button @click="open('assignments')"><BookOpen />比赛作业</button>
-        <button :class="{ here: showingStars }" @click="showingStars = !showingStars">
-          <Bookmark />收藏
+        <button :class="{ here: homeTab === 'home' }" @click="showHome()"><House />首页</button>
+        <button :class="{ here: homeTab === 'assignments' }" @click="open('assignments')">
+          <BookOpen />比赛作业
         </button>
+        <button :class="{ here: homeTab === 'stars' }" @click="goHome('stars')"><Bookmark />收藏</button>
       </nav>
       <template v-else>
         <i class="bar"></i>
         <button class="icon return-home" @click="showHome()" :disabled="sending" title="返回首页">
           <ArrowLeft />
         </button>
-        <button class="nav" @click="open('assignments')" :disabled="sending">
-          <BookOpen />比赛作业<ChevronDown />
-        </button>
+        <button class="nav" @click="open('assignments')" :disabled="sending"><BookOpen />比赛作业</button>
         <ChevronRight class="crumb" />
         <button class="assignment" :disabled="sending" @click="open('questions')">
           <span>{{ assignment.title }}</span><small v-if="isDemo">示例</small>
@@ -566,9 +564,28 @@ onBeforeUnmount(() => {
         ><ChevronDown />
       </button>
     </header>
+    <Assignments
+      ref="catalog"
+      v-show="home && homeTab === 'assignments'"
+      :active="home && homeTab === 'assignments'"
+      :user="user"
+      :items="list"
+      :syncing="syncing"
+      :sync-error="syncError"
+      :questions="questions"
+      :selected="selected"
+      :progress="progress"
+      :loading="loading || sending"
+      @select="choose($event, true, true)"
+      @question="change($event, true)"
+      @demo="resume({ ...$event, task: demo })"
+      @login="open('login')"
+      @sync="sync()"
+    />
     <Home
-      v-show="home"
-      :active="home"
+      v-show="home && homeTab !== 'assignments'"
+      :dark="settings.dark"
+      :active="home && homeTab !== 'assignments'"
       :user="user"
       :items="list"
       :syncing="syncing"
@@ -576,9 +593,9 @@ onBeforeUnmount(() => {
       :recent="recent"
       :favorites="favorites"
       :days="days"
-      :stars="showingStars"
+      :stars="homeTab === 'stars'"
       :loading="loading || sending"
-      @select="choose"
+      @select="openTask"
       @resume="resume"
       @favorite="favorite"
       @open="open"
@@ -909,9 +926,13 @@ onBeforeUnmount(() => {
               <option v-for="n in [2, 4, 8]" :value="n">{{ n }} 个空格</option>
             </select></label
           >
+          <label>智能代码补全<input type="checkbox" v-model="settings.complete" /></label>
           <label>自动换行<input type="checkbox" v-model="settings.wrap" /></label>
           <label>深色模式<input type="checkbox" v-model="settings.dark" /></label>
-          <p>Ctrl + 空格 补全　·　Ctrl + Enter 运行　·　Ctrl + F 查找</p>
+          <p>
+            <template v-if="settings.complete">Ctrl + 空格 补全　·　Tab 接受　·　</template>Ctrl + Enter
+            运行　·　Ctrl + F 查找
+          </p>
         </div>
         <template v-else-if="modal === 'statement'">
           <p>浏览器未允许自动复制。请按 Ctrl+C 或长按选中的题面复制。</p>
@@ -949,31 +970,6 @@ onBeforeUnmount(() => {
             <LoaderCircle v-if="authBusy" class="spin" />{{ authBusy ? '登录中…' : '登录并同步作业' }}
           </button>
         </form>
-        <template v-else-if="modal === 'assignments'">
-          <div class="sync" v-if="user">
-            <input v-model="search" placeholder="搜索比赛或作业" /><button
-              class="icon"
-              :disabled="syncing"
-              title="重新同步"
-              @click="sync()"
-            >
-              <RefreshCw :class="{ spin: syncing }" />
-            </button>
-          </div>
-          <p v-if="syncing">同步作业中 {{ page }} / {{ pages }}</p>
-          <p v-if="syncError" class="bad">{{ syncError }}</p>
-          <div class="rows">
-            <button v-if="!search" class="row" @click="choose(demo)">
-              <BookOpen />{{ demo.title }}<small>示例</small><ChevronRight />
-            </button>
-            <button v-for="item in visible" class="row" :key="item.cid" @click="choose(item)">
-              <span>{{ item.title }}</span><small>{{ item.state }}</small
-              ><ChevronRight />
-            </button>
-            <p v-if="user && !syncing && !visible.length">没有匹配的作业</p>
-          </div>
-          <button v-if="!user" class="primary full" @click="open('login')">登录 LBOJ 同步学校作业</button>
-        </template>
         <template v-else-if="modal === 'questions'">
           <p>{{ selected.title }} · {{ questions.length }} 题</p>
           <div class="rows">
