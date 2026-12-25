@@ -1,8 +1,9 @@
-import { createCompiler } from '@live-codes/clang-wasm'
-let compiler, previous
+import { createToolchain } from '@live-codes/clang-wasm/toolchain'
+import { createRunner } from './runner.js'
+let run
 // Only wrap the compiler's own asset requests in this isolated worker. Cache completed
 // archives by their build receipt, so changing compiler versions invalidates them.
-async function loadCompiler(lang, baseUrl) {
+async function loadCompiler(baseUrl) {
   const rawFetch = self.fetch.bind(self)
   const bin = new URL('bin/', baseUrl).href
   const files = await rawFetch(new URL('asset-receipts.json', baseUrl)).then((r) => r.json())
@@ -49,21 +50,14 @@ async function loadCompiler(lang, baseUrl) {
     return new Response(blob)
   }
   try {
-    return await createCompiler(lang, {
-      baseUrl: new URL(baseUrl),
-      std: lang === 'cpp' ? 'gnu++17' : 'gnu17',
-    })
+    return await createToolchain({ baseUrl: new URL(baseUrl) })
   } finally {
     self.fetch = rawFetch
   }
 }
 self.onmessage = async ({ data: { lang, source, input, baseUrl } }) => {
   try {
-    if (!compiler || previous !== lang) {
-      compiler = await loadCompiler(lang, baseUrl)
-      previous = lang
-    }
-    self.postMessage({ ready: true })
+    if (!run) run = createRunner(await loadCompiler(baseUrl), (phase) => self.postMessage({ phase }))
     // libc++ doesn't provide GCC's umbrella header.
     if (lang === 'cpp')
       source = source.replace(
@@ -73,15 +67,7 @@ self.onmessage = async ({ data: { lang, source, input, baseUrl } }) => {
           .map((s) => '#include <' + s + '>')
           .join('\n') + '\n#line 2'
       )
-    const { stdout, errors, exitCode, stderr } = await compiler.run(source, input + '\n')
-    self.postMessage({
-      out: stdout.slice(0, 30000),
-      error: errors.length
-        ? errors.join('\n').slice(0, 5000)
-        : exitCode
-          ? stderr || '退出码 ' + exitCode
-          : '',
-    })
+    self.postMessage(await run(lang, source, input))
   } catch (e) {
     self.postMessage({ error: e.message })
   }

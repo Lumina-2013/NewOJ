@@ -302,8 +302,14 @@ function run() {
       if (data.progress === 100) result.value.label = '正在初始化编译器'
       return
     }
-    if (data.ready) {
-      result.value = { label: '正在编译运行…' }
+    if (data.phase === 'compile') {
+      result.value = { label: '正在编译，首次编译可能需要一些时间…' }
+      clearTimeout(timeout)
+      timeout = setTimeout(() => fail('编译超时，请检查代码或重试。'), 120000)
+      return
+    }
+    if (data.phase === 'run') {
+      result.value = { label: '正在运行…' }
       clearTimeout(timeout)
       timeout = setTimeout(() => fail('运行超时，检查循环和输入。'), 15000)
       return
@@ -321,6 +327,8 @@ function run() {
     result.value = {
       location: mark && { line: Number(mark[1]), column: Number(mark[2]) },
       runningSource,
+      runMs: data.runMs,
+      cached: data.cached,
       label: data.error
         ? '编译或运行出错'
         : !compare
@@ -791,7 +799,10 @@ onBeforeUnmount(() => {
                   v-else-if="result.ok"
                 /><CircleAlert v-else />{{ result.label
                 }}<span v-if="result.score != null">{{ result.score }} 分</span
-                ><small v-if="result.sid">#{{ result.sid }}</small></b
+                ><small v-if="result.sid">#{{ result.sid }}</small>
+                <small v-if="result.runMs != null"
+                  >{{ result.cached ? '已复用编译结果 · ' : '' }}{{ result.runMs || '< 1' }} ms</small
+                ></b
               >
               <div class="download-progress" v-if="result.progress != null">
                 <span><i :style="{ width: result.progress + '%' }"></i></span><b>{{ result.progress }}%</b>
