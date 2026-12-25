@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
-import { EditorView, keymap, highlightActiveLine } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { guides } from './guides'
 import { basicSetup } from 'codemirror'
 import { EditorState, Compartment } from '@codemirror/state'

@@ -5,7 +5,9 @@ import { extname, resolve, sep } from 'node:path'
 import { School } from './bridge/client.mjs'
 import { spawn } from 'node:child_process'
 
-const host = '127.0.0.1:4317',
+const pages = process.argv.includes('--pages')
+const port = pages ? 4318 : 4317
+const host = '127.0.0.1:' + port,
   web = 'http://' + host
 const origins = new Set([web, process.env.PAGES_ORIGIN].filter(Boolean))
 const sessions = new Map()
@@ -105,9 +107,12 @@ http
       )
     }
   })
-  .listen(4317, '127.0.0.1', () => {
+  .listen(port, '127.0.0.1', () => {
     console.log('NewOJ  ' + web + '/')
     if (process.platform === 'win32' && process.argv.includes('--open')) {
-      spawn('explorer.exe', [web + '/'], { windowsHide: true, stdio: 'ignore' }).unref()
+      spawn('explorer.exe', [pages ? 'https://lumina-2013.github.io/NewOJ/' : web + '/'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      }).unref()
     }
   })

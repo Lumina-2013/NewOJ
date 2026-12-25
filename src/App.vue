@@ -30,6 +30,7 @@ import {
   Clock3,
   Cpu,
   Copy,
+  ClipboardCopy,
   CloudCheck,
   CloudOff,
   CodeXml,
@@ -57,7 +58,8 @@ import Home from './Home.vue'
 import './polish.css'
 const Editor = defineAsyncComponent(() => import('./Editor.vue'))
 import { demo, starter, code } from './examples'
-import { useSchool, letter, read, write, bridge } from './session'
+import { statementMarkdown } from './statement'
+import { useSchool, letter, read, write, bridge, needsBridge } from './session'
 const render = ref(null)
 const showingStars = ref(false)
 const message = ref('')
@@ -177,7 +179,7 @@ function formatCode() {
     flashTimer = setTimeout(() => (formatted.value = false), 1500)
     notify(original === data.text ? '代码格式已规范' : '已格式化，可按 Ctrl + Z 撤销')
   }
-  formatTimer = setTimeout(fail, 24000)
+  formatTimer = setTimeout(fail, 90000)
   formatter.postMessage({ source: original, lang: lang.value, tab: settings.tab })
 }
 function toggleFocus() {
@@ -214,17 +216,33 @@ const labels = {
   reset: '重置代码',
   submit: '确认提交',
   questions: '题目列表',
+  statement: '复制题面（Markdown）',
 }
 let worker,
   timeout,
   counter = 0
-async function copy(value) {
+const copied = ref(false)
+const manualCopy = ref('')
+let copyTimer
+async function copy(value, statement = false) {
+  const original = problem.value
   try {
     await navigator.clipboard.writeText(value)
-    notify('已复制到剪贴板')
+    if (statement && original === problem.value) {
+      copied.value = true
+      clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => (copied.value = false), 1800)
+    }
+    notify(statement ? '题面已复制为 Markdown' : '已复制到剪贴板')
   } catch {
-    notify('复制失败，请手动选择文本复制')
+    if (statement && original === problem.value && !modal.value) {
+      manualCopy.value = value
+      open('statement')
+    } else notify('复制失败，请手动选择文本复制')
   }
+}
+function copyStatement() {
+  return copy(statementMarkdown(problem.value, letter(idx.value)), true)
 }
 function edit(value) {
   practice()
@@ -266,14 +284,24 @@ function run() {
   const runningSource = source.value
   tab('result')
   running.value = true
-  result.value = { label: '正在加载本地编译器…' }
+  result.value = { label: '正在加载本地编译器', progress: 0 }
   if (!worker) worker = new Worker(new URL('./compile.js', import.meta.url), { type: 'module' })
   const fail = (error) => {
     stop()
     result.value = { label: '运行失败', error }
   }
   worker.onerror = (e) => fail(e.message || '编译器启动失败，请检查本地资源。')
+  function watchDownload() {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => fail('加载长时间没有进展，请检查网络后重试。'), 180000)
+  }
   worker.onmessage = ({ data }) => {
+    if (data.progress !== undefined) {
+      watchDownload()
+      result.value.progress = data.progress
+      if (data.progress === 100) result.value.label = '正在初始化编译器'
+      return
+    }
     if (data.ready) {
       result.value = { label: '正在编译运行…' }
       clearTimeout(timeout)
@@ -304,7 +332,7 @@ function run() {
       expected: compare && !ok && !data.error ? output : undefined,
     }
   }
-  timeout = setTimeout(() => fail('加载超时，请检查网络后重试。'), 90000)
+  watchDownload()
   worker.postMessage({
     source: source.value,
     input,
@@ -407,6 +435,8 @@ watch(modal, async (name) => {
   if (name && !dialog.value.open) dialog.value.showModal()
   if (!name) dialog.value.close()
   if (name === 'login') dialog.value.querySelector('input')?.focus()
+  if (name === 'statement') dialog.value.querySelector('textarea')?.select()
+  else manualCopy.value = ''
 })
 watch(
   slug,
@@ -422,6 +452,7 @@ watch(
 watch(
   problem,
   (p) => {
+    copied.value = false
     counter++
     sending.value = false
     result.value = null
@@ -446,6 +477,8 @@ onMounted(() => {
   window.addEventListener('keydown', escape)
 })
 onBeforeUnmount(() => {
+  clearTimeout(copyTimer)
+  clearTimeout(timer)
   formatter?.terminate()
   clearTimeout(formatTimer)
   clearTimeout(flashTimer)
@@ -549,6 +582,17 @@ onBeforeUnmount(() => {
             <History />提交记录
           </button>
           <div class="spacer"></div>
+          <button
+            class="copy-statement"
+            :class="{ copied }"
+            title="复制题面（Markdown）"
+            aria-label="复制题面（Markdown）"
+            :disabled="loading"
+            @click="copyStatement"
+          >
+            <Check v-if="copied" /><ClipboardCopy v-else />
+            <span>{{ copied ? '已复制' : '复制题面' }}</span>
+          </button>
           <div class="arrows">
             <button class="icon" title="上一题" @click="change(idx - 1)" :disabled="locked || !idx">
               <ChevronLeft />
@@ -749,6 +793,10 @@ onBeforeUnmount(() => {
                 }}<span v-if="result.score != null">{{ result.score }} 分</span
                 ><small v-if="result.sid">#{{ result.sid }}</small></b
               >
+              <div class="download-progress" v-if="result.progress != null">
+                <span><i :style="{ width: result.progress + '%' }"></i></span><b>{{ result.progress }}%</b>
+                <small>首次运行需加载约 29 MB，已缓存的文件可重复使用。</small>
+              </div>
               <small v-if="result.runningSource !== undefined && result.runningSource !== source"
                 >代码已修改，结果对应运行时的版本。</small
               >
@@ -838,7 +886,19 @@ onBeforeUnmount(() => {
           <label>深色模式<input type="checkbox" v-model="settings.dark" /></label>
           <p>Ctrl + 空格 补全　·　Ctrl + Enter 运行　·　Ctrl + F 查找</p>
         </div>
+        <template v-else-if="modal === 'statement'">
+          <p>浏览器未允许自动复制。请按 Ctrl+C 或长按选中的题面复制。</p>
+          <textarea class="manual-copy" aria-label="Markdown 题面" readonly :value="manualCopy"></textarea>
+        </template>
         <form v-else-if="modal === 'login'" @submit.prevent="login">
+          <p v-if="needsBridge">
+            学校登录需先在电脑上运行 <strong>connect-pages.cmd</strong>，保持窗口开启。<a
+              href="https://github.com/Lumina-2013/NewOJ#readme"
+              target="_blank"
+              rel="noopener noreferrer"
+              >查看连接说明</a
+            >
+          </p>
           <label
             >用户名（学号）<input
               required

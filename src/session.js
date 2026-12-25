@@ -2,7 +2,8 @@ import { ref, reactive, computed } from 'vue'
 import { demo, examples } from './examples'
 const prefix = 'newoj-'
 const remote = import.meta.env.VITE_BRIDGE_ORIGIN
-export const bridge = remote ? new URL(remote).origin : 'http://127.0.0.1:4317'
+export const needsBridge = location.hostname === 'lumina-2013.github.io' && !remote
+export const bridge = remote ? new URL(remote).origin : 'http://127.0.0.1:' + (needsBridge ? 4318 : 4317)
 if (remote && !bridge.startsWith('https://')) throw Error('请使用 HTTPS 连接服务')
 export const localDay = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
 export function read(key, fallback) {

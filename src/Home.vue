@@ -251,8 +251,7 @@ function launch() {
               :disabled="loading"
               @click="$emit('resume', r)"
             >
-              <span>{{ r.title }}</span
-              ><ArrowRight />
+              <span>{{ r.title }}</span><ArrowRight />
             </button>
           </section>
         </aside>

@@ -1,5 +1,18 @@
 .work.panel{view-transition-name:ide}
 .paper.panel{view-transition-name:statement}
+.paper .copy-statement{height:32px;min-width:32px;padding:0 7px;gap:6px;font-size:13px;color:var(--muted);margin-right:5px;flex:none}
+.copy-statement svg.lucide{width:16px;height:16px}
+.copy-statement span{min-width:4em}
+.paper .copy-statement.copied{background:var(--mint);color:var(--green)}
+.copy-statement.copied svg{animation:pop .22s var(--ease)}
+.dialog-inner .manual-copy{display:block;width:100%;height:min(42vh,340px);margin-top:15px;padding:14px;border:1px solid var(--rule);border-radius:10px;background:var(--soft);color:var(--body);font:13px/1.6 monospace;resize:vertical}
+@container (max-width:540px){.copy-statement span{display:none}.paper .copy-statement{margin-right:0}}
+@container (max-width:460px){.paper .tab{margin-right:9px}.paper .listing{display:none}}
+@container (max-width:310px){.paper .arrows .icon{display:none}.paper .tab{margin-right:5px}}
+@media (max-width:540px){.copy-statement span{display:none}.paper .copy-statement{margin-right:0}}
+@media (max-width:400px){.paper .tab svg{display:none}.paper .tab{margin-right:7px}.paper .toolbar{padding-inline:9px}}
+@media (max-width:320px){.paper .arrows .icon{display:none}}
+@media (max-width:360px){.app:not(.at-home) header .brand{font-size:0;gap:0}}
 ::view-transition-group(ide),::view-transition-group(statement){animation-duration:.36s;animation-timing-function:cubic-bezier(.22,.8,.2,1)}
 ::view-transition-old(ide),::view-transition-new(ide){height:100%;object-fit:cover;object-position:left top;overflow:hidden}
 .tools .file-tab{font:600 14px Figtree,sans-serif;gap:9px}
@@ -14,7 +27,6 @@
  content:'';position:absolute;top:0;left:10px;height:100%;width:var(--guide-width);pointer-events:none;
  background:repeating-linear-gradient(to right,color-mix(in srgb,var(--dim) 26%,transparent) 0px 1px,transparent 1px var(--indent))
 }
-.editor .cm-focused .cm-activeLine{box-shadow:inset 2px 0 0 var(--brand)}
 .editor .cm-focused .cm-activeLineGutter{color:var(--accent);font-weight:600}
 .editor .cm-cursor{border-left-width:2px}
 .editor .cm-editor .cm-matchingBracket{background:var(--tint);outline:1px solid #ff8b4366;border-radius:3px;color:var(--accent)}
@@ -51,3 +63,8 @@
 @media(max-width:435px){.tools .file-tab{font-size:13px;gap:4px}.tools .file-tab svg{height:16px;width:16px}.tools .language select{font-size:12px;padding-left:8px}}
 @media(max-width:372px){.tools .file-tab{display:none}}
 @media(prefers-reduced-motion:reduce){::view-transition-group(*){animation:none!important}}
+.download-progress{display:grid;grid-template-columns:1fr 45px;gap:8px;align-items:center}
+.download-progress span{height:6px;border-radius:6px;overflow:hidden;background:var(--hover)}
+.download-progress i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),#ffae48);transition:width .3s}
+.download-progress b{justify-self:end;margin:0;color:var(--accent)}
+.download-progress small{grid-column:1/-1}
