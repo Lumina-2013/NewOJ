@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import {
   BookOpen,
   Trophy,
@@ -10,302 +10,394 @@ import {
   CircleAlert,
   LoaderCircle,
   ArrowRight,
+  Pin,
+  Bookmark,
+  ListChecks,
+  CircleDashed,
+  ChevronLeft,
 } from 'lucide-vue-next'
-import { demo, examples } from './examples'
-import { letter } from './session'
+import { demo } from './examples'
+import { letter, read, write } from './session'
 import { statusNames } from './progress'
-
+import { sampleRows, match, orderTasks, idOf, live } from './library'
+import Cover from './Cover.vue'
+import Standings from './Standings.vue'
 const props = defineProps([
+  'active',
   'user',
   'items',
-  'active',
   'syncing',
   'syncError',
-  'selected',
   'questions',
+  'selected',
   'progress',
   'loading',
+  'dark',
+  'motion',
+  'favorites',
+  'api',
+  'pins',
+  'questionError',
 ])
-const emit = defineEmits(['select', 'question', 'login', 'sync', 'demo'])
-const query = ref('')
-const filter = ref('全部')
-const expanded = ref('')
-const scroll = ref()
-const limit = ref(30)
-const live = (item) => /运行中|进行中|已开始/.test(item.state)
+const emit = defineEmits(['select', 'question', 'login', 'sync', 'demo', 'favorite', 'pin'])
+const query = ref(''),
+  filter = ref('全部'),
+  q = ref(''),
+  status = ref('全部'),
+  tab = ref('题目')
+const input = ref(),
+  problemInput = ref(),
+  tasks = ref(),
+  pane = ref(),
+  scroll = ref(),
+  taskBody = ref(),
+  narrowDetail = ref(false)
+const stateOf = (r) => props.progress[idOf(r)] || 'loading'
+const visible = computed(() =>
+  props.user
+    ? orderTasks(
+        props.items.filter((r) => {
+          if (filter.value === '进行中' && !live(r)) return false
+          if (filter.value === '已结束' && !/结束/.test(r.state)) return false
+          if (filter.value === '置顶' && !props.pins.includes(r.cid)) return false
+          return match(r.title + ' ' + r.cid, query.value)
+        }),
+        props.pins
+      )
+    : [demo]
+)
+const current = computed(() => (props.user ? props.items.find((r) => r.cid === props.selected.cid) : demo))
+const rows = computed(() =>
+  !props.user
+    ? sampleRows
+    : !current.value
+      ? []
+      : props.questions.map((r, index) => ({ ...r, index, task: current.value }))
+)
+const passed = computed(() => rows.value.filter((r) => stateOf(r) === 'ac').length)
+const starred = computed(() => new Set(props.favorites.map(idOf)))
 const matches = computed(() =>
-  props.items.filter((item) => {
-    if (filter.value === '进行中' && !live(item)) return false
-    if (filter.value === '已结束' && !/结束/.test(item.state)) return false
-    return (item.title + ' ' + item.cid).toLowerCase().includes(query.value.trim().toLowerCase())
+  rows.value.filter((r) => {
+    if (status.value === '待完成' && stateOf(r) === 'ac') return false
+    if (status.value === '未通过' && stateOf(r) !== 'failed') return false
+    if (status.value === '已通过' && stateOf(r) !== 'ac') return false
+    if (status.value === '收藏' && !starred.value.has(idOf(r))) return false
+    return match(r.title + ' ' + letter(r.index) + ' ' + r.pid, q.value)
   })
 )
-const status = (item) => props.progress[item.cid + '/' + item.pid] || 'loading'
-const passed = computed(() => props.questions.filter((q) => status(q) === 'ac').length)
-function clearFilters() {
+const toSolve = computed(() =>
+  matches.value.find((r) => r.cid === 'demo' || !['ac', 'pending', 'loading'].includes(stateOf(r)))
+)
+function clear() {
   query.value = ''
   filter.value = '全部'
 }
-function toggle(item) {
-  if (expanded.value === item.cid) return (expanded.value = '')
-  expanded.value = item.cid
+function clearProblems() {
+  q.value = ''
+  status.value = '全部'
+}
+function start(r) {
+  if (r && !props.loading) props.user ? emit('question', r.index) : emit('demo', r)
+}
+function select(item, force = false) {
+  if (!item) return
+  narrowDetail.value = true
+  if (!props.user) return
+  if (!force && item.cid === props.selected.cid && (props.questions.length || props.loading)) return
+  clearProblems()
+  tab.value = '题目'
+  write('last-task-' + props.user, item.cid)
   emit('select', item)
 }
-async function reveal(item) {
-  clearFilters()
-  expanded.value = item.cid
-  emit('select', item)
+async function focusSelected() {
   await nextTick()
-  limit.value = Math.max(limit.value, props.items.findIndex((row) => row.cid === item.cid) + 1)
-  await nextTick()
-  const row = scroll.value.querySelector('[aria-expanded=true]')
-  if (row) {
-    const distance = row.getBoundingClientRect().top - scroll.value.getBoundingClientRect().top
-    scroll.value.scrollTop = scroll.value.scrollTop + distance - (props.items[0]?.cid === item.cid ? 190 : 16)
+  const row = tasks.value?.querySelector('.chosen')
+  if (row && tasks.value) {
+    const box = tasks.value.getBoundingClientRect(),
+      rect = row.getBoundingClientRect()
+    if (rect.top < box.top || rect.bottom > box.bottom) tasks.value.scrollTop += rect.top - box.top - 6
   }
 }
-defineExpose({ reveal })
+function reveal(item) {
+  clear()
+  tab.value = '题目'
+  clearProblems()
+  select(item)
+  focusSelected()
+  scroll.value?.scrollTo(0, 0)
+}
+async function search() {
+  narrowDetail.value = false
+  await nextTick()
+  const field = props.user ? input.value : problemInput.value
+  field?.focus()
+  field?.select()
+}
+function focusPane() {
+  pane.value?.scrollIntoView({
+    behavior: props.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+    block: 'start',
+  })
+}
+function refreshTasks() {
+  emit('sync')
+  if (current.value) select(current.value, true)
+}
+function pick(row) {
+  select(row)
+  focusPane()
+}
+function switchTab(value) {
+  tab.value = value
+  focusPane()
+}
+function showRank() {
+  tab.value = '排行榜'
+  narrowDetail.value = true
+  nextTick(focusPane)
+}
+defineExpose({ reveal, search, showRank })
 watch(
   () => props.user,
   () => {
-    query.value = expanded.value = ''
-    filter.value = '全部'
-    if (scroll.value) scroll.value.scrollTop = 0
+    clear()
+    clearProblems()
+    tab.value = '题目'
+    narrowDetail.value = false
+    scroll.value?.scrollTo(0, 0)
   }
 )
-watch([filter, query], () => {
-  limit.value = 30
+watch(
+  [() => props.active, () => props.items.length, () => props.syncing],
+  ([active, count, syncing]) => {
+    if (!active || !props.user || !count) return
+    if (current.value) {
+      if (!props.questions.length && !props.loading && !props.questionError) select(current.value, true)
+      return
+    }
+    const saved = read('last-task-' + props.user, '')
+    const savedTask = props.items.find((r) => r.cid === saved)
+    if (saved && !savedTask && syncing) return
+    select(savedTask || visible.value[0] || props.items[0])
+    narrowDetail.value = false
+    focusSelected()
+  },
+  { immediate: true }
+)
+watch([query, filter], () => {
+  tasks.value?.scrollTo(0, 0)
+})
+watch([q, status, () => props.selected.cid], () => {
+  taskBody.value?.scrollTo(0, 0)
 })
 watch(
-  () => props.active,
-  (active) => {
-    if (active && expanded.value !== props.selected.cid) expanded.value = ''
+  () => props.selected.cid,
+  () => {
+    clearProblems()
+    tab.value = '题目'
   }
 )
+function jump() {
+  if (!props.user) return emit('login')
+  narrowDetail.value = false
+  nextTick(focusPane)
+  input.value?.focus({ preventScroll: true })
+}
 </script>
 <template>
-  <div ref="scroll" class="home-scroll assignments-page" role="main">
-    <div class="dashboard" :class="{ arrived: active }">
-      <div class="catalog-head">
-        <h1>比赛作业</h1>
-        <button v-if="!user" class="primary" @click="$emit('login')">登录同步作业 <ArrowRight /></button>
-        <button v-else class="all-tasks" @click="$emit('demo', examples[0])">
-          示例练习 <ChevronRight />
-        </button>
-      </div>
-      <section class="home-card collection">
-        <div v-if="user" class="home-title catalog-tools">
-          <div class="home-filter">
+  <div class="home-scroll assignments-page" role="main" ref="scroll">
+    <div class="hub" :class="{ 'in-view': active }">
+      <Cover contest :dark="dark" :active="active" :motion="motion">
+        <div class="eyebrow">
+          <Trophy />{{ user ? 'LBOJ  ·  ' + items.length + ' 项作业' : 'LBOJ  ·  练习中心' }}
+        </div>
+        <h1>比赛与作业</h1>
+        <div class="actions">
+          <button class="go" @click="jump">
+            {{ user ? '查找作业' : '登录同步作业' }}<Search v-if="user" /><ArrowRight v-else />
+          </button>
+          <span class="sub-go">{{
+            user ? items.filter(live).length + ' 项进行中' : '可先体验本地题单'
+          }}</span>
+        </div>
+      </Cover>
+      <div class="inline-error" v-if="syncError">{{ syncError }}</div>
+      <div
+        class="workspace-list paper"
+        :class="{ 'show-detail': narrowDetail, 'local-list': !user }"
+        ref="pane"
+      >
+        <section class="catalogue" v-if="user">
+          <div class="paper-head">
+            <h3><BookOpen />作业列表</h3>
+            <span class="count">{{ visible.length }}</span>
+            <div class="spacer"></div>
+            <button class="icon" title="重新同步" :disabled="syncing" @click="refreshTasks">
+              <RefreshCw :class="{ spin: syncing }" />
+            </button>
+          </div>
+          <div class="find">
+            <Search /><input
+              ref="input"
+              type="search"
+              v-model="query"
+              placeholder="名称或编号"
+              aria-label="搜索作业"
+              @keydown.enter="select(visible[0])"
+            /><kbd v-if="!query">Ctrl K</kbd>
+          </div>
+          <div class="options">
             <button
-              v-for="f in ['全部', '进行中', '已结束']"
+              v-for="f in ['全部', '进行中', '已结束', '置顶']"
               :key="f"
-              :class="{ chosen: f === filter }"
-              :aria-pressed="f === filter"
+              :aria-pressed="filter === f"
               @click="filter = f"
             >
               {{ f }}
             </button>
           </div>
-          <small>{{ matches.length }} 项</small>
-          <div class="spacer"></div>
-          <label class="home-search"
-            ><Search /><input
-              type="search"
-              v-model="query"
-              placeholder="搜索名称或编号"
-              aria-label="搜索比赛作业"
-          /></label>
-          <button class="icon" title="同步作业" :disabled="syncing" @click="$emit('sync')">
-            <RefreshCw :class="{ spin: syncing }" />
-          </button>
-        </div>
-        <div v-else class="home-title">
-          <h3><BookOpen />{{ demo.title }}</h3>
-          <small class="example-label">示例</small>
-        </div>
-        <p class="bad" v-if="user && syncError">{{ syncError }}</p>
-        <div v-if="user" class="entries">
-          <div v-if="!matches.length" class="empty home-empty">
-            <LoaderCircle v-if="syncing" class="spin" />
-            <template v-else
-              >没有匹配的作业<button v-if="query || filter !== '全部'" class="run" @click="clearFilters">
-                重置筛选
-              </button></template
+          <div class="task-scroll" ref="tasks">
+            <div
+              v-for="r in visible"
+              :key="r.cid"
+              class="task-line"
+              :class="{ chosen: r.cid === current?.cid }"
             >
-          </div>
-          <div class="task-group" v-for="item in matches.slice(0, limit)" :key="item.cid">
-            <button
-              class="entry-open"
-              :aria-expanded="expanded === item.cid"
-              :disabled="loading"
-              @click="toggle(item)"
-            >
-              <span class="initial" :class="{ contest: /赛|模拟/.test(item.title) }"
-                ><Trophy v-if="/赛|模拟/.test(item.title)" /><BookOpen v-else
-              /></span>
-              <span class="entry-name">{{ item.title }}</span>
-              <span class="task-id">#{{ item.cid }}</span>
-              <span class="state" :class="{ live: live(item) }">{{ item.state || '未知' }}</span>
-              <ChevronRight class="more" />
-            </button>
-            <div v-if="expanded === item.cid && selected.cid === item.cid" class="inside">
-              <p v-if="!questions.length">
-                <LoaderCircle v-if="loading" class="spin" />
-                {{ loading ? '正在加载题目' : '暂无可读取的题目' }}
-              </p>
-              <template v-else>
-                <p>已通过 {{ passed }} / {{ questions.length }} 题</p>
-                <button
-                  class="row question-row"
-                  v-for="(q, i) in questions"
-                  :key="q.pid"
-                  :disabled="loading"
-                  @click="$emit('question', i)"
+              <button class="pick-task" :aria-current="r.cid === current?.cid" @click="pick(r)">
+                <strong>{{ r.title }}</strong>
+                <small
+                  ><span class="task-id">#{{ r.cid }}</span
+                  ><span v-if="r.state" class="task-state" :class="{ live: live(r) }">{{
+                    r.state
+                  }}</span></small
                 >
-                  <b>{{ letter(i) }}</b><span>{{ q.title }}</span>
-                  <small class="verdict" :class="status(q)"
-                    ><CheckCircle2 v-if="status(q) === 'ac'" /><CircleAlert v-if="status(q) === 'failed'" />{{
-                      statusNames[status(q)]
-                    }}</small
-                  ><ChevronRight />
-                </button>
-              </template>
+              </button>
+              <button
+                class="icon fav"
+                :class="{ kept: pins.includes(r.cid) }"
+                @click="emit('pin', r.cid)"
+                :title="pins.includes(r.cid) ? '取消置顶' : '置顶作业'"
+              >
+                <Pin />
+              </button>
+            </div>
+            <div v-if="!visible.length" class="absent">
+              {{ syncing ? '同步中…' : query || filter !== '全部' ? '没有符合条件的作业' : '暂无可见作业' }}
+              <button v-if="query || filter !== '全部'" class="quiet" @click="clear">清空筛选</button>
             </div>
           </div>
-          <button v-if="matches.length > limit" class="load-more" @click="limit += 30">显示更多</button>
-        </div>
-        <div v-else class="entries">
-          <button v-for="(q, i) in examples" :key="q.pid" class="entry-open" @click="$emit('demo', q)">
-            <span class="initial">{{ letter(i) }}</span><span class="entry-name">{{ q.title }}</span>
-            <span class="difficulty" :class="{ medium: q.level === '中等' }">{{ q.level }}</span><ChevronRight
-              class="more"
-            />
-          </button>
-        </div>
-      </section>
+        </section>
+        <section v-if="current" class="exercise">
+          <div class="exercise-title">
+            <button v-if="user" class="icon back-tasks" title="作业列表" @click="narrowDetail = false">
+              <ChevronLeft />
+            </button>
+            <div class="task-heading">
+              <h3>{{ current.title }}</h3>
+              <small v-if="user"
+                ><span class="task-id">#{{ current.cid }}</span
+                ><span v-if="current.state" class="task-state" :class="{ live: live(current) }">{{
+                  current.state
+                }}</span>
+                <span v-if="rows.length">{{ passed }} / {{ rows.length }} 已通过</span>
+                <i v-if="rows.length" class="ratio"
+                  ><i :style="{ width: (passed * 100) / rows.length + '%' }"></i
+                ></i>
+              </small>
+              <small v-else>本地示例 · 共 {{ rows.length }} 题</small>
+            </div>
+            <div class="spacer"></div>
+            <button
+              v-if="toSolve && tab === '题目'"
+              class="quiet on"
+              :disabled="loading"
+              @click="start(toSolve)"
+            >
+              {{ user ? '下一道待做' : '开始练习' }}<ArrowRight />
+            </button>
+          </div>
+          <div class="view-tabs" v-if="user">
+            <button v-for="t in ['题目', '排行榜']" :key="t" @click="switchTab(t)" :aria-pressed="tab === t">
+              <ListChecks v-if="t === '题目'" /><Trophy v-else />{{ t }}
+            </button>
+          </div>
+          <Standings
+            v-if="tab === '排行榜' && user"
+            :key="current.cid"
+            :cid="current.cid"
+            :api="api"
+            :user="user"
+          />
+          <template v-else>
+            <div class="tools">
+              <div class="find">
+                <Search /><input
+                  type="search"
+                  ref="problemInput"
+                  v-model="q"
+                  aria-label="搜索题目"
+                  placeholder="搜索题目或题号"
+                  @keydown.enter="start(matches[0])"
+                />
+              </div>
+              <div class="options">
+                <button
+                  v-for="s in user ? ['全部', '待完成', '未通过', '已通过', '收藏'] : ['全部', '收藏']"
+                  :key="s"
+                  :aria-pressed="status === s"
+                  @click="status = s"
+                >
+                  {{ s }}
+                </button>
+              </div>
+            </div>
+            <div class="question-scroll" ref="taskBody">
+              <div class="entryline" v-for="r in matches" :key="idOf(r)">
+                <button class="openline" @click="start(r)" :disabled="loading">
+                  <span class="letter-box" :class="stateOf(r)">{{ letter(r.index) }}</span>
+                  <span class="line-name"
+                    ><strong>{{ r.title }}</strong></span
+                  >
+                  <span v-if="user" class="result-tag" :class="stateOf(r)">
+                    <CheckCircle2 v-if="stateOf(r) === 'ac'" /><CircleAlert
+                      v-else-if="stateOf(r) === 'failed'"
+                    /><LoaderCircle v-else-if="stateOf(r) === 'loading'" class="spin" /><CircleDashed
+                      v-else
+                    />{{ statusNames[stateOf(r)] }}
+                  </span>
+                  <span class="topic" v-else>{{ r.topic }}</span>
+                  <ChevronRight class="go-icon" />
+                </button>
+                <button
+                  class="icon fav"
+                  :class="{ kept: starred.has(idOf(r)) }"
+                  @click="emit('favorite', r)"
+                  :title="starred.has(idOf(r)) ? '取消收藏' : '收藏题目'"
+                >
+                  <Bookmark />
+                </button>
+              </div>
+              <div class="absent" v-if="!matches.length">
+                <LoaderCircle v-if="loading" class="spin" />
+                {{
+                  loading
+                    ? '正在读取题目…'
+                    : questionError && user
+                      ? questionError
+                      : rows.length
+                        ? '没有匹配的题目'
+                        : '这项作业暂时没有可见题目'
+                }}
+                <button v-if="rows.length" class="quiet" @click="clearProblems">清空筛选</button>
+                <button v-else-if="user && !loading" class="quiet" @click="select(current, true)">
+                  重新加载
+                </button>
+              </div>
+            </div>
+          </template>
+        </section>
+        <div v-else class="absent">{{ syncing ? '正在同步作业…' : '从列表选择一项作业' }}</div>
+      </div>
     </div>
   </div>
 </template>
-<style scoped>
-.arrived {
-  animation: landing 0.36s var(--ease) both;
-}
-.catalog-head,
-.catalog-head button,
-.inside p {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.catalog-head {
-  justify-content: space-between;
-  margin: 34px 0 20px;
-}
-.catalog-head h1 {
-  font-size: 28px;
-  letter-spacing: -0.8px;
-}
-.catalog-head .primary {
-  min-height: 38px;
-  padding: 0 14px;
-}
-.catalog-head .all-tasks {
-  color: var(--accent);
-  font-size: 14px;
-}
-.catalog-tools .home-filter {
-  margin: 0;
-}
-.catalog-tools input[type='search'] {
-  width: 220px;
-}
-.task-group,
-.entries > .entry-open {
-  border-bottom: 1px solid var(--rule);
-}
-.entry-open {
-  width: 100%;
-  transition: color 0.2s;
-}
-.entry-open:hover .more {
-  color: var(--accent);
-}
-.entry-open[aria-expanded='true'] .more {
-  transform: rotate(90deg);
-  color: var(--accent);
-}
-.entry-open[aria-expanded='true'] .entry-name {
-  color: var(--accent);
-}
-.entry-name {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.entry-open {
-  min-height: 66px;
-  height: auto;
-  padding: 11px 0;
-}
-.task-id {
-  font-size: 13px;
-  color: var(--muted);
-  margin-right: 4%;
-  font-variant-numeric: tabular-nums;
-}
-.state {
-  width: 74px;
-}
-.inside {
-  padding: 2px 12px 12px 41px;
-  animation: landing 0.25s var(--ease);
-}
-.inside p {
-  font-size: 13px;
-  padding: 6px 10px;
-  color: var(--muted);
-}
-.inside .row {
-  font-size: 14px;
-  border-radius: 9px;
-}
-.task-group:last-child,
-.entries > .entry-open:last-child {
-  border: none;
-}
-@media (max-width: 660px) {
-  .catalog-head {
-    margin: 20px 0 15px;
-  }
-  .catalog-head h1 {
-    font-size: 22px;
-  }
-  .catalog-tools {
-    flex-wrap: wrap;
-    height: auto;
-    padding: 14px 0;
-  }
-  .catalog-tools .home-filter {
-    width: 100%;
-  }
-  .catalog-tools .spacer,
-  .task-id {
-    display: none;
-  }
-  .catalog-tools .home-search {
-    flex: 1;
-  }
-  .catalog-tools input[type='search'] {
-    width: 100%;
-  }
-  .inside {
-    padding: 0 0 10px;
-  }
-  .state {
-    width: auto;
-  }
-  .entry-open {
-    min-height: 57px;
-    gap: 9px;
-  }
-}
-</style>

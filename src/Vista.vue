@@ -1,7 +1,14 @@
 <script setup>
-import { ref, onBeforeUnmount } from 'vue'
+import { ref, onBeforeUnmount, useId } from 'vue'
 defineProps(['night'])
 defineEmits(['toggle'])
+const prefix = 'vista-' + useId().replace(/[^a-zA-Z0-9_-]/g, '') + '-'
+const ids = Object.fromEntries(
+  ['orb', 'snowcap', 'lake', 'firColor', 'fur', 'fir', 'copse', 'cloud', 'flower'].map((name) => [
+    name,
+    prefix + name,
+  ])
+)
 const sky = ref(),
   flying = ref(false),
   waves = ref([])
@@ -64,38 +71,38 @@ onBeforeUnmount(() => {
     aria-label="山湖风景"
   >
     <defs>
-      <linearGradient id="orb" x2="0" y2="1">
+      <linearGradient :id="ids.orb" x2="0" y2="1">
         <stop stop-color="#fffdf3" />
         <stop offset="1" stop-color="#fff0c0" />
       </linearGradient>
-      <linearGradient id="snowcap" x2=".2" y2="1">
+      <linearGradient :id="ids.snowcap" x2=".2" y2="1">
         <stop stop-color="#ffac6d" />
         <stop offset="1" stop-color="#ffdfac" />
       </linearGradient>
-      <linearGradient id="lake" x2="0" y2="1">
+      <linearGradient :id="ids.lake" x2="0" y2="1">
         <stop stop-color="#fff2c1" />
         <stop offset="1" stop-color="#ffb474" />
       </linearGradient>
-      <linearGradient id="firColor" x2=".1" y2="1">
+      <linearGradient :id="ids.firColor" x2=".1" y2="1">
         <stop stop-color="#d76035" />
         <stop offset="1" stop-color="#8e4033" />
       </linearGradient>
-      <linearGradient id="fur" x2=".15" y2="1">
+      <linearGradient :id="ids.fur" x2=".15" y2="1">
         <stop stop-color="#ffb458" />
         <stop offset="1" stop-color="#f68132" />
       </linearGradient>
       <path
-        id="fir"
+        :id="ids.fir"
         d="M0 0l-4 18 2-1-6 11 4-1-8 11 7-2-7 12 5-2-9 13 9-3-9 13 8-2-10 12 16-3-1 14h6L2 76l15 3-10-12 9 2-10-14 10 4-9-13 5 2-7-12 6 2-7-11 4 1-6-12 2 2z"
       />
-      <g id="copse">
-        <use href="#fir" transform="translate(0 26) scale(.68)" />
-        <use href="#fir" x="14" />
-        <use href="#fir" transform="translate(32 20) scale(.8)" />
-        <use href="#fir" transform="translate(45 34) scale(.63)" />
+      <g :id="ids.copse">
+        <use :href="'#' + ids.fir" transform="translate(0 26) scale(.68)" />
+        <use :href="'#' + ids.fir" x="14" />
+        <use :href="'#' + ids.fir" transform="translate(32 20) scale(.8)" />
+        <use :href="'#' + ids.fir" transform="translate(45 34) scale(.63)" />
       </g>
-      <path id="cloud" d="M0 28q26-3 41-3 10-12 21-6 10-16 27-9 25-22 46 8 14-6 24 5l39 5z" />
-      <g id="flower">
+      <path :id="ids.cloud" d="M0 28q26-3 41-3 10-12 21-6 10-16 27-9 25-22 46 8 14-6 24 5l39 5z" />
+      <g :id="ids.flower">
         <path d="M0 15Q-2 6 0 0" stroke="#87382d" stroke-width="1.4" />
         <path d="M0-2c-5-8-10 1-3 2-7 5 3 8 3 2 4 7 10 0 3-2 7-4-2-9-3-2" fill="#fff6c8" />
         <circle r="1.7" fill="#ff9a12" />
@@ -131,20 +138,20 @@ onBeforeUnmount(() => {
     >
       <title>{{ night ? '点月亮看日出' : '点太阳看星空' }}</title>
       <circle cx="582" cy="103" r="78" fill="#fff6ca" :opacity="night ? 0.09 : 0.23" />
-      <circle cx="582" cy="103" r="62" fill="url(#orb)" class="sunlight" />
+      <circle cx="582" cy="103" r="62" :fill="'url(#' + ids.orb + ')'" class="sunlight" />
       <path class="moon" d="M603 45a59 59 0 1 0 34 83A56 56 0 0 1 603 45" fill="#fff4d2" />
     </g>
     <g class="scenery">
       <g class="sky-depth">
         <g fill="#fff8e5">
           <g class="cloud far">
-            <use href="#cloud" transform="translate(153 50) scale(.97)" />
-            <use href="#cloud" transform="translate(584 59) scale(.76)" />
+            <use :href="'#' + ids.cloud" transform="translate(153 50) scale(.97)" />
+            <use :href="'#' + ids.cloud" transform="translate(584 59) scale(.76)" />
           </g>
           <g class="cloud">
-            <use href="#cloud" transform="translate(700 12) scale(.7)" />
-            <use href="#cloud" transform="translate(308 83) scale(.69)" />
-            <use href="#cloud" transform="translate(483 78) scale(.54)" />
+            <use :href="'#' + ids.cloud" transform="translate(700 12) scale(.7)" />
+            <use :href="'#' + ids.cloud" transform="translate(308 83) scale(.69)" />
+            <use :href="'#' + ids.cloud" transform="translate(483 78) scale(.54)" />
           </g>
           <path d="M257 84h46l24 2h-50zm378 5h61l-15 2h-67zM489 98h73l-34 2h-49z" />
         </g>
@@ -182,7 +189,7 @@ onBeforeUnmount(() => {
           fill="#ffc28b"
           d="m0 197 158-49 63-12 10-8 50-6 86 28 80-30 36 14 72 19 29-16 81-14 20-10 38 11 53-2 44-25 80-10v145H0Z"
         />
-        <path fill="url(#snowcap)" d="M176 192l114-33 40-12 39-15 42-28 6-1 13 1 39 25 65 27 76 20v39H176Z" />
+        <path :fill="'url(#' + ids.snowcap + ')'" d="M176 192l114-33 40-12 39-15 42-28 6-1 13 1 39 25 65 27 76 20v39H176Z" />
         <path
           fill="#fff3d0"
           d="m318 152 51-20 42-28 6-1 13 1 39 25 46 20-60-17 18 10-44-22 8 11-16-12-13 17 6-21-25 21 6-11-44 22 21-15z"
@@ -202,7 +209,7 @@ onBeforeUnmount(() => {
           d="m97 224 52-73 101-9 40 9 28 7 39 13 70 16 52 6 35-2 87-22 70-13 52-17 57 2 120-32v114z"
         />
       </g>
-      <path fill="url(#lake)" d="M126 195h723v85H126z" />
+      <path :fill="'url(#' + ids.lake + ')'" d="M126 195h723v85H126z" />
       <path
         fill="#fffbcd"
         class="shine"
@@ -245,24 +252,24 @@ onBeforeUnmount(() => {
         <title>点湖面，找小鱼</title>
       </path>
       <g fill="#f37842">
-        <use href="#copse" transform="translate(227 150) scale(.5)" />
-        <use href="#copse" transform="translate(256 166) scale(.35)" />
-        <use href="#copse" transform="translate(276 174) scale(.29)" />
+        <use :href="'#' + ids.copse" transform="translate(227 150) scale(.5)" />
+        <use :href="'#' + ids.copse" transform="translate(256 166) scale(.35)" />
+        <use :href="'#' + ids.copse" transform="translate(276 174) scale(.29)" />
         <path d="M63 242v-88l120 6 64 28 48 6 47 11 59 8-84 9 17 17z" />
         <path d="m601 201 74-20 73-32 55-6 97-39v106z" />
-        <use href="#copse" transform="translate(651 157) scale(.33)" />
-        <use href="#copse" transform="translate(676 144) scale(.44)" />
-        <use href="#copse" transform="translate(739 89) scale(.8)" />
+        <use :href="'#' + ids.copse" transform="translate(651 157) scale(.33)" />
+        <use :href="'#' + ids.copse" transform="translate(676 144) scale(.44)" />
+        <use :href="'#' + ids.copse" transform="translate(739 89) scale(.8)" />
       </g>
-      <g fill="url(#firColor)">
+      <g :fill="'url(#' + ids.firColor + ')'">
         <path d="M90 280v-80l112-3 45 12 42 6 78 21 94 7-95 11-52 26z" />
-        <use href="#copse" transform="translate(149 99) scale(1.3)" />
-        <use href="#copse" transform="translate(208 143) scale(.95)" />
-        <use href="#copse" transform="translate(266 176) scale(.63)" />
-        <use href="#copse" transform="translate(303 188) scale(.5)" />
-        <use href="#copse" transform="translate(790 21) scale(1.99)" />
-        <use href="#copse" transform="translate(848 -51) scale(2.88)" />
-        <use href="#copse" transform="translate(758 125) scale(.94)" />
+        <use :href="'#' + ids.copse" transform="translate(149 99) scale(1.3)" />
+        <use :href="'#' + ids.copse" transform="translate(208 143) scale(.95)" />
+        <use :href="'#' + ids.copse" transform="translate(266 176) scale(.63)" />
+        <use :href="'#' + ids.copse" transform="translate(303 188) scale(.5)" />
+        <use :href="'#' + ids.copse" transform="translate(790 21) scale(1.99)" />
+        <use :href="'#' + ids.copse" transform="translate(848 -51) scale(2.88)" />
+        <use :href="'#' + ids.copse" transform="translate(758 125) scale(.94)" />
         <path d="m635 231 60-29 44-4 77-38 84-35v155H659z" />
       </g>
       <path fill="#a03d27" d="m596 280 75-45 115-46 69-6 45-20v117z" />
@@ -284,12 +291,12 @@ onBeforeUnmount(() => {
         <path d="M590 280q-1-30 6-40l4 20q6-24 22-32l-8 23q10-10 22-11l-17 23 24-6-13 23z" />
       </g>
       <g fill="#962f25"><path d="M807 280q13-28 31-26l-8 11q10-28 37-34l-12 22q15-17 45-20v47z" /></g>
-      <use href="#flower" x="632" y="235" />
-      <use href="#flower" x="648" y="242" />
-      <use href="#flower" x="801" y="220" />
-      <use href="#flower" transform="translate(824 205) rotate(25) scale(1.4)" />
-      <use href="#flower" x="849" y="214" />
-      <use href="#flower" transform="translate(662 230) scale(.7)" />
+      <use :href="'#' + ids.flower" x="632" y="235" />
+      <use :href="'#' + ids.flower" x="648" y="242" />
+      <use :href="'#' + ids.flower" x="801" y="220" />
+      <use :href="'#' + ids.flower" transform="translate(824 205) rotate(25) scale(1.4)" />
+      <use :href="'#' + ids.flower" x="849" y="214" />
+      <use :href="'#' + ids.flower" transform="translate(662 230) scale(.7)" />
       <ellipse cx="721" cy="227" rx="51" ry="7" fill="#bd4822" opacity=".6" />
     </g>
     <g
@@ -315,7 +322,7 @@ onBeforeUnmount(() => {
         d="M694 168q-11 19-8 42l-6 5q-6 12 7 12h56c12 0 17-15 12-29-3-8-11-20-18-31z"
         stroke="#bb4d27"
         stroke-width="2.3"
-        fill="url(#fur)"
+        :fill="'url(#' + ids.fur + ')'"
       />
       <path d="M694 173q-10 16-7 39l-6 5q-5 8 6 9h18q-4-10-4-22t-7-31" fill="#fff5d9" />
       <path
@@ -329,7 +336,7 @@ onBeforeUnmount(() => {
       <g class="cat-face">
         <path
           d="M676 128q-3-16 0-26c3-8 20 8 24 11q11-3 23-1c8-5 22-18 25-14q3 4-1 31 13 24-10 39-25 12-56 0c-9-5-12-11-13-19l-4-2 6-5q0-8 6-14"
-          fill="url(#fur)"
+          :fill="'url(#' + ids.fur + ')'"
           stroke="#b74926"
           stroke-linejoin="round"
           stroke-width="2.4"

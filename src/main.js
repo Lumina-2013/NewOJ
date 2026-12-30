@@ -4,4 +4,7 @@ import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource/fira-code/latin-400.css'
 import './style.css'
 import App from './App.vue'
+import './studio.css'
+import './workspace.css'
+import './cover.css'
 createApp(App).mount('#app')

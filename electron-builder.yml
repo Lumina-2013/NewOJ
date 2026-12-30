@@ -1,0 +1,48 @@
+appId: com.newoj.desktop
+productName: NewOJ
+copyright: Copyright © 2026 周图南
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - electron/main.bundle.cjs
+  - electron/preload.cjs
+  - electron/userscript-preload.cjs
+  - build/icon.png
+  - build/icon.ico
+  - package.json
+  - '!node_modules/**'
+asar: true
+compression: maximum
+electronLanguages:
+  - zh-CN
+  - en-US
+publish:
+  - provider: github
+    owner: Lumina-2013
+    repo: NewOJ
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: NewOJ-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: NewOJ
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
+  language: '2052'
+  multiLanguageInstaller: false

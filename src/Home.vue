@@ -10,14 +10,15 @@ import {
   Clock3,
   RefreshCw,
   Search,
-  Flame,
-  Trophy,
+  Dices,
   LoaderCircle,
   CodeXml,
+  Pin,
+  ListFilter,
 } from 'lucide-vue-next'
-import { demo, examples } from './examples'
 import { letter, localDay } from './session'
-import Vista from './Vista.vue'
+import { idOf, sampleRows, match, live, orderTasks } from './library'
+import Cover from './Cover.vue'
 import './home.css'
 
 const props = defineProps([
@@ -32,39 +33,26 @@ const props = defineProps([
   'favorites',
   'stars',
   'loading',
+  'motion',
+  'pins',
 ])
-const emit = defineEmits(['resume', 'open', 'select', 'sync', 'favorite', 'back'])
+const emit = defineEmits(['resume', 'open', 'select', 'sync', 'favorite', 'back', 'pin'])
 const now = ref(new Date())
-const twilight = ref(props.dark)
-const vista = ref()
-watch(
-  () => props.dark,
-  (dark) => (twilight.value = dark)
-)
 let interval
 onMounted(() => {
   interval = setInterval(() => (now.value = new Date()), 60000)
 })
 onBeforeUnmount(() => clearInterval(interval))
 const greeting = computed(() => {
-  const hour = now.value.getHours()
-  return hour < 5 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
+  const h = now.value.getHours()
+  return h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好'
 })
 const date = computed(
   () =>
-    now.value.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }) +
+    now.value.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }) +
     ' · ' +
     now.value.toLocaleDateString('zh-CN', { weekday: 'long' })
 )
-const demoRows = examples.map(({ cid, pid, title, level }, i) => ({
-  cid,
-  pid,
-  title,
-  level,
-  task: demo,
-  topic: ['前缀和', '基础运算', '数组遍历', '栈', '双指针', '滑动窗口'][i],
-}))
-const recent = computed(() => props.recent[0])
 const offset = ref(0)
 const month = computed(() => new Date(now.value.getFullYear(), now.value.getMonth() + offset.value, 1))
 const calendar = computed(() => {
@@ -82,191 +70,210 @@ const calendar = computed(() => {
     }
   })
 })
+const total = computed(() => calendar.value.filter((d) => !d.outside && d.practiced).length)
 const query = ref(''),
-  filter = ref('全部'),
-  size = ref(10),
-  scroller = ref()
-const school = computed(() => props.user && !props.stars)
-const showFilter = computed(() => school.value || props.stars)
-const setTitle = computed(() => (props.stars ? '我的收藏' : school.value ? '比赛作业' : '基础算法练习'))
-const records = computed(() => {
-  const rows = props.stars ? props.favorites : school.value ? props.items : demoRows
-  return rows.filter(
-    (item) =>
-      (item.title + item.cid).toLowerCase().includes(query.value.trim().toLowerCase()) &&
-      (!school.value ||
-        filter.value === '全部' ||
-        (filter.value === '进行中' ? /运行中|进行中|已开始/.test(item.state) : /结束/.test(item.state)))
-  )
+  ongoing = ref(false),
+  scroller = ref(),
+  input = ref()
+const school = computed(() => !!props.user && !props.stars)
+const last = computed(() => props.recent[0])
+const rows = computed(() => {
+  if (props.stars) return props.favorites.filter((r) => match(r.title + ' ' + r.task.title, query.value))
+  if (!props.user) return sampleRows.filter((r) => match(r.title + ' ' + r.topic, query.value))
+  return orderTasks(
+    props.items.filter((r) => (!ongoing.value || live(r)) && match(r.title + ' ' + r.cid, query.value)),
+    props.pins
+  ).slice(0, 8)
 })
-watch(
-  () => [props.stars, props.user],
-  () => {
-    query.value = ''
-    filter.value = '全部'
-    scroller.value.scrollTop = 0
-  }
-)
-watch([filter, query], () => (size.value = 10))
-function saved(row) {
-  return props.favorites.some((x) => x.cid === row.cid && x.pid === row.pid)
+const marked = computed(() => new Set(props.favorites.map(idOf)))
+function resetSearch() {
+  query.value = ''
+  ongoing.value = false
 }
-function launch() {
-  if (recent.value) return emit('resume', recent.value)
-  if (!props.user) return emit('resume', demoRows[0])
-  if (props.items.length) return emit('select', props.items[0])
-  emit('open', 'assignments')
+function begin() {
+  if (last.value) emit('resume', last.value)
+  else if (school.value) emit('open', 'assignments')
+  else emit('resume', sampleRows[0])
 }
+function random() {
+  const options = rows.value.filter((r) => idOf(r) !== idOf(last.value || {}))
+  emit('resume', options[Math.floor(Math.random() * options.length)] || rows.value[0])
+}
+watch([() => props.stars, () => props.user], () => {
+  query.value = ''
+  ongoing.value = false
+  offset.value = 0
+  scroller.value?.scrollTo(0, 0)
+})
+defineExpose({
+  search: () => {
+    input.value?.focus()
+    input.value?.select()
+  },
+})
 </script>
 <template>
-  <div ref="scroller" class="home-scroll" role="main">
-    <div class="dashboard">
-      <div
-        class="welcome"
-        :class="{ twilight }"
-        @pointermove="vista?.look($event)"
-        @pointerleave="vista?.rest()"
-      >
-        <Vista ref="vista" :night="twilight" @toggle="twilight = !twilight" />
-        <div class="greeting">
-          <div class="today"><CalendarDays />{{ date }}</div>
-          <h1>{{ greeting }}，{{ recent ? '欢迎回来' : '来写题吧' }}<span>！</span></h1>
-          <div class="welcome-line">
-            <button class="primary ts-button" :disabled="loading" @click="launch">
-              {{ recent ? '继续写题' : user ? '进入作业' : '开始练习' }}
-              <LoaderCircle v-if="loading" class="spin" /><ArrowRight v-else />
+  <div class="home-scroll" ref="scroller" role="main">
+    <div class="hub" :class="{ 'in-view': active }">
+      <Cover v-if="!stars" :dark="dark" :active="active" :motion="motion">
+        <div class="eyebrow"><CalendarDays />{{ date }}</div>
+        <h1>{{ greeting }}，{{ last ? '继续写题吧' : '来写题吧' }}<b>！</b></h1>
+        <div class="actions">
+          <button class="go" :disabled="loading" @click="begin">
+            {{ last ? '继续练习' : school ? '查看作业' : '开始练习' }}<ArrowRight />
+          </button>
+          <button v-if="last" class="sub-go truncate" @click="begin" :title="last.title">
+            {{ last.title }}
+          </button>
+          <button v-else-if="!user" class="sub-go" @click="emit('open', 'login')">
+            登录同步作业<ChevronRight />
+          </button>
+          <span v-else class="sub-go">{{ items.filter(live).length }} 项进行中</span>
+        </div>
+      </Cover>
+      <div class="hub-grid">
+        <section class="paper">
+          <div class="paper-head">
+            <h3>
+              <Bookmark v-if="stars" /><BookOpen v-else-if="school" /><CodeXml v-else />{{
+                stars ? '我的收藏' : school ? '比赛作业' : '基础算法练习'
+              }}
+            </h3>
+            <span class="count">{{
+              stars ? favorites.length : school ? items.length : sampleRows.length
+            }}</span>
+            <div class="spacer"></div>
+            <button v-if="school" class="quiet" @click="emit('open', 'assignments')">
+              查看全部<ChevronRight />
             </button>
-            <span class="last-item" v-if="recent || user">{{ recent?.title || items[0]?.title }}</span>
-            <button v-else class="login-link" @click="$emit('open', 'login')">
-              登录同步作业 <ChevronRight />
+            <button v-else class="quiet" @click="random" :disabled="!rows.length || loading">
+              <Dices />随机一题
             </button>
           </div>
-        </div>
-      </div>
-      <div class="home-grid">
-        <section class="home-card collection" :key="setTitle">
-          <div class="home-title">
-            <h3><Bookmark v-if="stars" /><BookOpen v-else />{{ setTitle }}</h3>
-            <small v-if="!showFilter" class="example-label">示例</small>
-            <small v-else>{{ records.length }}</small>
-            <div class="spacer"></div>
-            <label class="home-search" v-if="showFilter"
-              ><Search /><input
+          <div class="tools" v-if="school || stars">
+            <div class="find">
+              <Search /><input
                 type="search"
-                aria-label="搜索"
                 v-model="query"
-                :placeholder="stars ? '搜索收藏' : '搜索作业'"
-            /></label>
-            <button v-if="school" title="同步作业" class="icon" @click="$emit('sync')" :disabled="syncing">
+                ref="input"
+                :placeholder="stars ? '搜索题目或作业' : '搜索作业名称或编号'"
+              /><kbd v-if="!query">Ctrl K</kbd>
+            </div>
+            <button v-if="school" class="quiet" :class="{ on: ongoing }" @click="ongoing = !ongoing">
+              <ListFilter />进行中
+            </button>
+            <button v-if="school" class="icon" title="同步作业" :disabled="syncing" @click="emit('sync')">
               <RefreshCw :class="{ spin: syncing }" />
             </button>
-            <button v-if="!showFilter" class="all-tasks" @click="$emit('open', 'assignments')">
-              比赛作业 <ChevronRight />
-            </button>
           </div>
-          <div class="home-filter" v-if="school">
+          <div v-if="school && syncError" class="inline-error">{{ syncError }}</div>
+          <div v-for="r in rows" :key="school ? r.cid : idOf(r)" class="entryline">
             <button
-              v-for="f in ['全部', '进行中', '已结束']"
-              :key="f"
-              :class="{ chosen: filter === f }"
-              @click="filter = f"
+              class="openline"
+              @click="school ? emit('select', r) : emit('resume', r)"
+              :disabled="!school && loading"
             >
-              {{ f }}
+              <span v-if="school" class="task-id">#{{ r.cid }}</span>
+              <span v-else-if="!stars" class="letter-box">{{ letter(r.index) }}</span>
+              <span class="line-name"
+                ><strong>{{ r.title }}</strong
+                ><small v-if="stars" class="truncate">{{ r.task.title }}</small></span
+              >
+              <span v-if="school && r.state" class="task-state" :class="{ live: live(r) }">{{
+                r.state
+              }}</span>
+              <span v-else-if="!stars" class="topic">{{ r.topic }}</span>
+              <ChevronRight class="go-icon" />
+            </button>
+            <button
+              v-if="school"
+              class="icon fav"
+              :class="{ kept: pins.includes(r.cid) }"
+              @click="emit('pin', r.cid)"
+              :title="pins.includes(r.cid) ? '取消置顶' : '置顶作业'"
+            >
+              <Pin />
+            </button>
+            <button
+              v-else
+              class="icon fav"
+              :class="{ kept: marked.has(idOf(r)) }"
+              @click="emit('favorite', r)"
+              :title="marked.has(idOf(r)) ? '取消收藏' : '收藏题目'"
+            >
+              <Bookmark />
             </button>
           </div>
-          <p v-if="syncError && school" class="bad">{{ syncError }}</p>
-          <div v-if="!records.length" class="empty home-empty">
-            <LoaderCircle v-if="school && syncing" class="spin" />
-            <template v-else-if="stars && !query"
-              ><Bookmark />点击题目旁的书签即可收藏<button class="run" @click="$emit('back')">
-                返回首页
-              </button></template
-            >
-            <span v-else>没有找到匹配的{{ stars ? '收藏' : '作业' }}</span>
-          </div>
-          <div v-else class="entries" :key="filter">
-            <div
-              class="entry"
-              v-for="(r, i) in records.slice(0, size)"
-              :key="r.cid + '-' + r.pid"
-              :style="{ '--i': Math.min(i, 7) }"
-            >
-              <button
-                class="entry-open"
-                :disabled="loading"
-                @click="school ? $emit('select', r) : $emit('resume', r)"
-              >
-                <span class="initial" v-if="school" :class="{ contest: /赛|模拟/.test(r.title) }"
-                  ><Trophy v-if="/赛|模拟/.test(r.title)" /><BookOpen v-else
-                /></span>
-                <span class="initial" v-else-if="stars"><CodeXml /></span>
-                <span class="initial" v-else>{{ letter(i) }}</span>
-                <span class="entry-name"
-                  >{{ r.title }}<small v-if="stars">{{ r.task.title }}</small></span
-                >
-                <span v-if="r.topic" class="topic">{{ r.topic }}</span>
-                <span v-if="r.level" class="difficulty" :class="{ medium: r.level === '中等' }">{{
-                  r.level
-                }}</span>
-                <span
-                  v-if="school && r.state"
-                  class="state"
-                  :class="{ live: /运行中|进行中|已开始/.test(r.state) }"
-                  >{{ r.state }}</span
-                >
-                <ChevronRight v-if="school" class="more" />
-              </button>
-              <button
-                class="icon star"
-                v-if="!school"
-                :class="{ marked: saved(r) }"
-                :title="saved(r) ? '取消收藏' : '收藏题目'"
-                @click="$emit('favorite', r)"
-              >
-                <Bookmark />
-              </button>
-            </div>
-            <button v-if="size < records.length" @click="size += 20" class="load-more">显示更多</button>
+          <div class="absent" v-if="!rows.length">
+            <LoaderCircle v-if="school && syncing" class="spin" /><Bookmark
+              v-else-if="stars && !favorites.length"
+            /><Search v-else />
+            {{
+              school && syncing
+                ? '正在同步作业…'
+                : stars && !favorites.length
+                  ? '在题目旁点击书签，就能在这里找到它。'
+                  : query || ongoing
+                    ? '没有符合条件的结果'
+                    : '暂无可见作业'
+            }}
+            <button class="quiet" v-if="query || ongoing" @click="resetSearch">清空筛选</button>
+            <button class="quiet" v-else-if="stars" @click="emit('open', 'assignments')">
+              浏览题目<ArrowRight />
+            </button>
           </div>
         </section>
-        <aside>
-          <section class="home-card calendar-card">
-            <div class="home-title">
+        <div class="rail">
+          <section class="paper">
+            <div class="paper-head">
+              <h3><Clock3 />最近练习</h3>
+            </div>
+            <button
+              v-for="r in recent.slice(0, 3)"
+              class="resume-line"
+              :key="idOf(r)"
+              :disabled="loading"
+              @click="emit('resume', r)"
+            >
+              <span class="line-name"
+                ><strong class="truncate">{{ r.title }}</strong
+                ><small class="truncate">{{ r.task.title }}</small></span
+              ><ArrowRight />
+            </button>
+            <template v-if="!recent.length">
+              <div class="side-hint">打开过的题目会保留在这里。</div>
+              <button class="shortcut" @click="emit('open', 'assignments')">
+                <BookOpen />浏览比赛作业<ArrowRight />
+              </button>
+            </template>
+          </section>
+          <section class="paper cal">
+            <div class="paper-head">
               <h3><CalendarDays />练习日历</h3>
               <div class="spacer"></div>
               <button class="icon" title="上个月" @click="offset--"><ChevronLeft /></button>
               <button class="month" title="回到本月" @click="offset = 0">
-                {{ month.getFullYear() }}.{{ String(month.getMonth() + 1).padStart(2, '0') }}
+                {{ month.getFullYear() }} 年 {{ month.getMonth() + 1 }} 月
               </button>
-              <button class="icon" title="下个月" @click="offset++"><ChevronRight /></button>
+              <button class="icon" title="下个月" @click="offset++" :disabled="offset >= 0">
+                <ChevronRight />
+              </button>
             </div>
-            <div class="calendar weeks">
-              <span v-for="d in '一二三四五六日'" :key="d">{{ d }}</span>
-            </div>
-            <div class="calendar dates" :key="offset">
-              <span v-for="(d, i) in calendar" :key="i" :class="d"
-                ><b>{{ d.day }}</b></span
+            <div class="day-grid">
+              <small v-for="d in '一二三四五六日'" :key="d">{{ d }}</small>
+              <span
+                v-for="(d, i) in calendar"
+                :key="i"
+                :class="{ outside: d.outside, today: d.today, practiced: d.practiced }"
+                :title="d.practiced ? '有练习记录' : ''"
+                >{{ d.day }}</span
               >
             </div>
-            <div class="streak" title="在此设备编辑或运行代码的天数">
-              <Flame />{{ offset ? '所选月份' : '本月' }}已练习
-              <b>{{ calendar.filter((d) => !d.outside && d.practiced).length }}</b> 天
+            <div class="cal-footer">
+              <span></span>{{ offset === 0 ? '本月' : '当月' }}已练习 <b>{{ total }}</b> 天
             </div>
           </section>
-          <section v-if="recent" class="home-card recent">
-            <div class="home-title">
-              <h3><Clock3 />最近练习</h3>
-            </div>
-            <button
-              v-for="r in props.recent.slice(0, 3)"
-              :key="r.cid + '-' + r.pid"
-              :disabled="loading"
-              @click="$emit('resume', r)"
-            >
-              <span>{{ r.title }}</span><ArrowRight />
-            </button>
-          </section>
-        </aside>
+        </div>
       </div>
     </div>
   </div>

@@ -1,10 +1,17 @@
-import { ref, reactive, computed } from 'vue'
+import { ref, computed } from 'vue'
 import { demo, examples } from './examples'
 import { summarize } from './progress'
 const prefix = 'newoj-'
+const desktop = typeof window !== 'undefined' && window.newojDesktop
 const remote = import.meta.env.VITE_BRIDGE_ORIGIN
-export const needsBridge = location.hostname === 'lumina-2013.github.io' && !remote
-export const bridge = remote ? new URL(remote).origin : 'http://127.0.0.1:' + (needsBridge ? 4318 : 4317)
+export const needsBridge = !desktop && location.hostname === 'lumina-2013.github.io' && !remote
+export const bridge = remote
+  ? new URL(remote).origin
+  : desktop
+    ? 'desktop'
+    : location.hostname === '127.0.0.1' && /^43(?:1[7-9]|20)$/.test(location.port)
+      ? location.origin
+      : 'http://127.0.0.1:' + (needsBridge ? 4318 : 4317)
 if (remote && !bridge.startsWith('https://')) throw Error('请使用 HTTPS 连接服务')
 export const localDay = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
 export function read(key, fallback) {
@@ -56,7 +63,7 @@ export function useSchool(notify) {
   }
   const token = ref(sessionStorage.getItem('newoj-token') || '')
   const user = ref(sessionStorage.getItem('newoj-user') || '')
-  const identity = reactive({ user: '', password: '' })
+  const maxMode = ref(false)
   const modal = ref(''),
     error = ref(''),
     loading = ref(false),
@@ -78,6 +85,7 @@ export function useSchool(notify) {
     list.value.filter((x) => (x.cid + x.title).toLowerCase().includes(search.value.toLowerCase()))
   )
   const cache = new Map()
+  const questionError = ref('')
   const pending = new Map()
   let preloadId = 0
   function loadProblem(item) {
@@ -85,6 +93,7 @@ export function useSchool(notify) {
     if (item.cid === 'demo') return Promise.resolve(item)
     if (cache.has(key)) return Promise.resolve(cache.get(key))
     if (pending.has(key)) return pending.get(key)
+    const owner = token.value
     const request = api('problem', { cid: item.cid, pid: item.pid })
       .then(async (data) => {
         // Web clients can be newer than a running local bridge.
@@ -92,6 +101,7 @@ export function useSchool(notify) {
           const { embeddedSamples } = await import('./markdown')
           data.examples = embeddedSamples(data.sections)
         }
+        if (owner !== token.value) throw Error('账号已切换。')
         if (cache.size >= 64) cache.delete(cache.keys().next().value)
         cache.set(key, data)
         return data
@@ -158,6 +168,7 @@ export function useSchool(notify) {
   let revision = 0,
     syncId = 0
   function reset() {
+    questionError.value = ''
     ++progressId
     progress.value = {}
     ++syncId
@@ -168,6 +179,7 @@ export function useSchool(notify) {
     sessionStorage.removeItem('newoj-token')
     sessionStorage.removeItem('newoj-user')
     token.value = user.value = syncError.value = ''
+    maxMode.value = false
     loadPersonal()
     goHome()
     list.value = []
@@ -182,6 +194,24 @@ export function useSchool(notify) {
   async function api(action, params = {}) {
     let r
     const id = token.value
+    if (desktop) {
+      let res
+      try {
+        // Reactive Vue objects cannot cross the context bridge as-is; send plain JSON text.
+        res = await desktop.api(action, JSON.stringify(params ?? {}), id)
+      } catch {
+        throw Error('桌面服务暂时不可用，请重启 NewOJ。')
+      }
+      if (id !== token.value) throw Error('账号已切换。')
+      const data = res?.data || {}
+      if (res?.status === 401) {
+        reset()
+        modal.value = 'login'
+        error.value = data.error || '请重新登录 LBOJ。'
+      }
+      if (!res?.ok) throw Error(data.error || '连接失败，请重试。')
+      return data
+    }
     try {
       r = await fetch(bridge + '/api/' + action, {
         method: 'POST',
@@ -242,14 +272,27 @@ export function useSchool(notify) {
   }
   function open(name) {
     if (name === 'assignments') return goHome('assignments')
-    ++revision
-    loading.value = false
+    const keepTasks =
+      home.value &&
+      homeTab.value === 'assignments' &&
+      loading.value &&
+      !questions.value.length &&
+      (name === 'settings' || name === 'profile' || (!name && !!modal.value))
+    if (!keepTasks) {
+      ++revision
+      loading.value = false
+    }
     modal.value = name
     error.value = search.value = ''
     if (name === 'profile') {
+      const owner = token.value
       api('profile')
-        .then((r) => (stats.value = r))
-        .catch((e) => (error.value = e.message))
+        .then((r) => {
+          if (owner === token.value) stats.value = r
+        })
+        .catch((e) => {
+          if (modal.value === 'profile' && owner === token.value) error.value = e.message
+        })
     }
     if (name === 'questions') {
       selected.value = assignment.value
@@ -257,28 +300,31 @@ export function useSchool(notify) {
       if (questions.value.length) refreshProgress(questions.value)
     }
   }
-  async function login() {
+  async function login({ user: account, password }, enableMax = false) {
     if (authBusy.value) return
     error.value = ''
     authBusy.value = true
     try {
-      const result = await api('login', identity)
+      // The login API receives exactly the two school fields, even if the UI adds more options.
+      const result = await api('login', { user: account.trim(), password })
+      if (!result?.token || !result.user) throw Error('未收到学校登录状态，请重试。')
       token.value = result.token
       user.value = result.user
+      maxMode.value = enableMax === true
       sessionStorage.setItem('newoj-token', result.token)
       sessionStorage.setItem('newoj-user', result.user)
       loadPersonal()
       goHome(homeTab.value === 'assignments' ? 'assignments' : 'home')
-      sync(result)
+      sync(result.refresh ? undefined : result)
     } catch (e) {
       error.value = e.message
     } finally {
-      identity.password = ''
       authBusy.value = false
     }
   }
   async function choose(item, silent = false, inline = false) {
     open('')
+    questionError.value = ''
     if (!silent) modal.value = 'questions'
     ++progressId
     ++preloadId
@@ -290,13 +336,15 @@ export function useSchool(notify) {
       const data = item.cid === 'demo' ? examples : await api('questions', { cid: item.cid })
       if (id === revision) {
         questions.value = data
-        if (!silent || inline) refreshProgress(data)
+        refreshProgress(data)
         if (item.cid !== 'demo') preload(data)
       }
     } catch (e) {
       if (id === revision) {
-        if (silent) notify(e.message)
-        else error.value = e.message
+        questionError.value = e.message
+        if (silent) {
+          if (!inline) notify(e.message)
+        } else error.value = e.message
       }
     } finally {
       if (id === revision) loading.value = false
@@ -375,9 +423,26 @@ export function useSchool(notify) {
           list.value.find((a) => a.cid === cid) || { cid, title: '比赛作业 #' + cid }
     resume({ task, cid, pid })
   }
-  function restore() {
+  async function resumeSaved() {
+    if (!desktop?.loginWithSaved || desktop.autoLogin === false) return null
+    try {
+      const res = await desktop.loginWithSaved()
+      if (!res?.ok || !res.data?.token || !res.data?.user) return null
+      token.value = res.data.token
+      user.value = res.data.user
+      sessionStorage.setItem('newoj-token', res.data.token)
+      sessionStorage.setItem('newoj-user', res.data.user)
+      loadPersonal()
+      return res.data
+    } catch {
+      return null
+    }
+  }
+  async function restore() {
     loadPersonal()
-    if (token.value) sync()
+    let initial = null
+    if (!token.value && desktop?.loginWithSaved) initial = await resumeSaved()
+    if (token.value) sync(initial ? (initial.refresh ? undefined : initial) : undefined)
     route()
   }
   return {
@@ -395,13 +460,14 @@ export function useSchool(notify) {
     days,
     api,
     user,
-    identity,
+    maxMode,
     modal,
     error,
     loading,
     authBusy,
     list,
     selected,
+    questionError,
     questions,
     idx,
     stats,

@@ -1,4 +1,6 @@
 import { load } from 'cheerio'
+import { loginIssue, loginPage, accountState } from './login.mjs'
+import { rankPath, parseRankings } from './rankings.mjs'
 import { createHash } from 'node:crypto'
 import {
   base,
@@ -53,36 +55,65 @@ export function submission(html, problem, language, source) {
 }
 
 export class School {
+  constructor(network = null) {
+    this.network = network
+  }
+  close() {
+    this.cookies.clear()
+    return this.network?.close()
+  }
   cookies = new Map()
   gids = new Map()
   slots = new Map()
+  rankLinks = new Map()
   sids = new Set()
   busy = false
+  lastUrl = ''
   async request(path, data, referer = 'index.php', hops = 0) {
     const url = new URL(path, base)
     if (url.origin !== new URL(base).origin || url.username || url.password || hops > 5)
       throw Error('学校返回了异常的跳转地址。')
     const headers = {
-      cookie: Array.from(this.cookies, ([k, v]) => k + '=' + v).join('; '),
-      referer: base + referer,
-      'user-agent': 'Mozilla/5.0 NewOJ/1.0',
+      referer: new URL(referer, base).href,
+      'Cache-Control': 'no-cache, no-store',
+      Pragma: 'no-cache',
     }
+    if (path === 'csrf.php' || path === 'template/syzoj/login_user_id.php')
+      headers['X-Requested-With'] = 'XMLHttpRequest'
     if (data) headers.origin = url.origin
-    const r = await fetch(url, {
+    const options = {
       redirect: 'manual',
       headers,
       method: data ? 'POST' : 'GET',
       body: data,
       signal: AbortSignal.timeout(14500),
-    })
-    for (const line of r.headers.getSetCookie()) {
-      const pair = line.split(';')[0],
-        i = pair.indexOf('=')
-      if (i > 0) this.cookies.set(pair.slice(0, i), pair.slice(i + 1))
     }
-    if ([301, 302, 303].includes(r.status))
-      return this.request(new URL(r.headers.get('location'), url), null, referer, hops + 1)
+    let r,
+      finalUrl = url.href
+    if (this.network) {
+      const result = await this.network.send(url, options)
+      r = result.response
+      finalUrl = result.finalUrl
+    } else {
+      headers['user-agent'] = 'Mozilla/5.0 NewOJ/1.0'
+      if (this.cookies.size) headers.cookie = Array.from(this.cookies, ([k, v]) => k + '=' + v).join('; ')
+      r = await fetch(url, options)
+      for (const line of r.headers.getSetCookie()) {
+        const pair = line.split(';')[0],
+          i = pair.indexOf('=')
+        if (i > 0) {
+          if (!pair.slice(i + 1) || /;\s*max-age=0(?:;|$)/i.test(line)) this.cookies.delete(pair.slice(0, i))
+          else this.cookies.set(pair.slice(0, i), pair.slice(i + 1))
+        }
+      }
+    }
+    if ([301, 302, 303].includes(r.status)) {
+      const location = new URL(r.headers.get('location'), url)
+      this.lastUrl = location.href
+      return this.request(location, null, referer, hops + 1)
+    }
     if (!r.ok) throw Error('学校服务器响应异常 (' + r.status + ')')
+    this.lastUrl = finalUrl
     if (r.headers.get('content-type')?.startsWith('image/')) {
       const mime = r.headers.get('content-type').split(';')[0]
       if (!/^image\/(?:png|jpeg|gif|webp|bmp)$/i.test(mime)) throw Error('图片格式不支持')
@@ -91,13 +122,7 @@ export class School {
       return 'data:' + mime + ';base64,' + Buffer.from(buf).toString('base64')
     }
     const html = await r.text()
-    if (
-      this.user &&
-      /name=['"]?password\b/i.test(html) &&
-      /name=['"]?user_id\b/i.test(html) &&
-      /登录\s*-\s*lboj/i.test(html)
-    )
-      throw authError()
+    if (this.user && loginPage(html)) throw authError()
     return html
   }
   async csrf(fields, page) {
@@ -112,6 +137,8 @@ export class School {
     const html = await this.request('loginpage.php')
     const form = load(html)('form[action*="login.php"]').first()
     if (!form.length) throw Error('LBOJ 登录页面已变化。')
+    if (form.find('input[name=vcode],input[name=captcha]').length)
+      throw Error('学校要求验证码，请先在 LBOJ 完成验证后重试。')
     const data = hidden(form)
     data.set('user_id', user.trim())
     // Match jsMd5() on the school login form. The original password stays on loopback.
@@ -119,15 +146,33 @@ export class School {
     data.set('password', createHash('md5').update(password).digest('hex'))
     data.set('submit', '')
     await this.csrf(data, 'loginpage.php')
-    await this.request('login.php', data, 'loginpage.php')
-    const check = await this.request('contest.php')
-    if (
-      load(check)('form[action*="login.php"] input[name=password]').length ||
-      !/(?:contest\.php\?|logout\.php|竞赛|比赛)/i.test(check)
-    )
-      throw Error('登录未成功，请检查学号、密码和学校的登录要求。')
-    this.user = user.trim()
-    return { user: this.user, ...contests(check) }
+    const reply = await this.request('login.php', data, 'loginpage.php')
+    const issue = loginIssue(reply)
+    if (issue) throw Error(issue)
+    const name = user.trim()
+    // SYZOJ renders the actual account menu with an independent XHR. Contest
+    // pages can be empty or temporarily unavailable even after successful login.
+    let account = 'unknown'
+    try {
+      account = accountState(await this.request('template/syzoj/login_user_id.php', null, 'index.php'), name)
+    } catch {}
+    if (account === 'different') throw Error('学校返回的账号与输入不一致，已取消本次登录。')
+    let page = ''
+    try {
+      page = await this.request('contest.php')
+    } catch (e) {
+      if (account !== 'signed') throw e
+    }
+    const guest = loginPage(page)
+    const listing = contests(page)
+    if (account === 'guest' || (guest && account !== 'signed')) {
+      throw Error(loginIssue(page) || '学校仍返回未登录状态，请核对学号和密码，并确认原站能正常登录。')
+    }
+    if (account !== 'signed' && !listing.items.length && !load(page)('a[href*="logout.php"]').length)
+      throw Error('无法确认学校登录状态，请检查网络和学校服务后重试。')
+    this.user = name
+    if (!page || guest) return { user: name, items: [], pages: 1, refresh: true }
+    return { user: name, ...listing }
   }
   async history(p) {
     const key = target(p),
@@ -146,17 +191,53 @@ export class School {
     try {
       const page = 'submitpage.php?' + target(p) + '&langmask=0'
       const before = await this.history(p)
+      const beforeSid = +(before[0]?.sid || 0)
       const fields = submission(await this.request(page), p, p.language, p.source)
       await this.csrf(fields, page)
-      const reply = (await this.request('submit.php', fields, page)).trim()
-      const sid = numeric(reply) ? reply : reply.match(/(?:solution_id|sid)=(\d+)/)?.[1]
-      if (sid && +sid > +(before[0]?.sid || 0)) {
+      this.lastUrl = ''
+      // The school's own web page submits through submit.php?ajax and gets the new solution id.
+      const reply = (await this.request('submit.php?ajax', fields, page)).trim()
+      let sid = ''
+      if (numeric(reply)) sid = reply
+      else {
+        // HUSTOJ redirects to status.php?...&top=<solution_id> after accepting a submission.
+        const fromUrl = this.lastUrl.match(/[?&](?:top|sid|solution_id)=(\d{1,12})/)?.[1]
+        const fromReply =
+          reply.match(/fresh_result\(\s*['"]?(\d{1,12})/)?.[1] ||
+          reply.match(/["']?(?:solution_id|sid)["']?\s*[:=]\s*["']?(\d{1,12})/)?.[1]
+        sid = fromUrl || fromReply || ''
+      }
+      if (sid && (numeric(reply) || +sid > beforeSid)) {
         this.sids.add(sid)
         return { sid }
       }
-      const after = await this.history(p)
-      if (after.length && +after[0].sid > +(before[0]?.sid || 0)) return { sid: after[0].sid }
-      throw Error('学校未返回可确认的提交编号，请先检查提交记录，避免重复提交。')
+      for (let i = 0; i < 3; i++) {
+        if (i) await new Promise((resolve) => setTimeout(resolve, 350))
+        const after = await this.history(p)
+        if (after.length && +after[0].sid > beforeSid) {
+          this.sids.add(after[0].sid)
+          return { sid: after[0].sid }
+        }
+      }
+      const frequent = reply === '-1' || /频繁|稍后再|太快|等待|cooldown|too\s+fast/i.test(reply)
+      let schoolError = ''
+      try {
+        const $ = load(reply)
+        $('script,style,table,form').remove()
+        schoolError = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 180)
+      } catch {}
+      if (
+        !frequent &&
+        schoolError &&
+        /(?:错误|失败|禁止|结束|无权|未开放|未开始|验证码|Invalid|Error|denied|closed)/i.test(schoolError)
+      ) {
+        throw Error('提交未成功：' + schoolError)
+      }
+      throw Error(
+        frequent
+          ? '提交过于频繁，学校要求间隔几秒再提交。请稍后查看提交记录确认。'
+          : '学校未确认新的提交编号。可能提交过于频繁（5 秒内只能提交一次），请先查看提交记录，避免重复提交。'
+      )
     } finally {
       this.busy = false
     }
@@ -170,9 +251,21 @@ export class School {
         break
       case 'questions':
         if (numeric(p.cid)) {
-          const rows = questions(await this.request('contest.php?cid=' + p.cid), p.cid, this.gids)
+          const page = await this.request('contest.php?cid=' + p.cid)
+          const rows = questions(page, p.cid, this.gids)
+          this.rankLinks.set(p.cid, rankPath(page, p.cid))
           this.slots.set(p.cid, rows)
           return rows
+        }
+        break
+      case 'rankings':
+        if (numeric(p.cid)) {
+          const contest = 'contest.php?cid=' + p.cid
+          let path = this.rankLinks.get(p.cid)
+          if (!path) path = rankPath(await this.request(contest), p.cid)
+          if (!path) throw Error('学校没有为这场比赛开放排行榜。')
+          this.rankLinks.set(p.cid, path)
+          return parseRankings(await this.request(path, null, contest), this.user)
         }
         break
       case 'progress':

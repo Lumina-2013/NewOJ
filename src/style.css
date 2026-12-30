@@ -28,7 +28,7 @@ body {
   --string: #0d8969;
   --comment: #8894a4;
   --active: #fff8f3;
-  --pad: clamp(20px, 2.15vw, 40px);
+  --pad: clamp(18px, 1.55vw, 28px);
   --radius: 15px;
   --top: 54px;
   font:
@@ -260,6 +260,7 @@ main {
 }
 .panel {
   position: relative;
+  min-width: 0;
   background: var(--surface);
   display: flex;
   flex-direction: column;
@@ -341,7 +342,7 @@ main {
 article {
   overflow: auto;
   flex: 1;
-  padding: 22px var(--pad) 50px;
+  padding: var(--pad) var(--pad) 48px;
   overscroll-behavior: contain;
   container-type: inline-size;
 }
@@ -419,7 +420,6 @@ h1 {
   background: var(--tint);
 }
 .body {
-  padding: 0 2px;
   font-size: 15px;
 }
 .block,
@@ -453,7 +453,21 @@ h2:before {
   max-width: 100%;
 }
 .markdown p + p {
-  margin-top: 7px;
+  margin-top: 0.7em;
+}
+.markdown :is(ol, ul) {
+  padding-inline-start: 1.6em;
+}
+.markdown :is(h1, h2, h3, h4) {
+  max-width: 100%;
+  text-wrap: pretty;
+}
+.markdown blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-inline-start: 3px solid var(--brand);
+  background: var(--soft);
+  border-radius: 0 6px 6px 0;
 }
 .markdown img {
   max-width: 100%;
@@ -497,6 +511,12 @@ h2:before {
 }
 .pair > * {
   min-width: 0;
+}
+@container (max-width: 370px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
 }
 .sample {
   border: 1px solid var(--rule);
@@ -824,8 +844,7 @@ footer {
   fill: currentColor;
   width: 14px;
 }
-.full,
-form button {
+.full {
   width: 100%;
   margin-top: 16px;
 }
@@ -931,17 +950,6 @@ input[type='checkbox'] {
   flex: 1;
   min-width: 0;
 }
-form label,
-form input {
-  display: block;
-  width: 100%;
-}
-form label {
-  margin: 14px 0;
-}
-form input {
-  margin-top: 6px;
-}
 .rows {
   max-height: 55dvh;
   overflow: auto;
@@ -992,7 +1000,7 @@ form input {
   z-index: 8;
   box-shadow: 0 8px 28px #0001;
 }
-.loading {
+.panel-loader {
   position: absolute;
   inset: 0;
   display: grid;

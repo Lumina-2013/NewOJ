@@ -4,7 +4,7 @@ header .brand{padding:0}
 header .brand:hover:not(:disabled){background:none;color:var(--ink)}
 .brand img{transition:transform .42s var(--ease)}
 .brand:hover img{transform:rotate(-9deg) scale(1.1)}
-.account img{transition:transform .4s var(--ease)}
+.account img{display:block;aspect-ratio:1;width:auto;border-radius:50%;transition:transform .4s var(--ease);box-shadow:0 0 0 2px var(--surface),0 2px 6px #14315614}
 .account:hover img{transform:rotate(12deg)}
 .home-nav{height:100%;margin-left:46px;gap:27px}
 .home-nav button{position:relative;border-radius:0;gap:7px;font-weight:570;padding:2px 3px;color:var(--muted);height:100%}
@@ -40,6 +40,9 @@ header .brand:hover:not(:disabled){background:none;color:var(--ink)}
 .last-item,.recent button span,.entry-name,.entry-name small{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .last-item{max-width:290px}
 .home-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);gap:22px;align-items:start;margin-top:23px}
+.author-sign{margin:30px 0 0;text-align:center;font-size:12.5px;letter-spacing:.6px;color:var(--dim);font-weight:500;opacity:.82}
+.author-sign i{font-style:normal;margin:0 3px;opacity:.6}
+.author-sign b{font-weight:650;color:var(--muted)}
 .home-card{min-width:0;background:var(--surface);border:1px solid var(--rule);border-radius:19px;box-shadow:0 3px 9px #20293704;overflow:hidden;padding:0 24px 12px;animation:landing .52s var(--ease) .08s both}
 .home-title{height:73px;gap:10px}
 .home-title h3{gap:10px;font-size:18px;white-space:nowrap;font-weight:680}

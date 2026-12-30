@@ -1,4 +1,6 @@
 <script setup>
+import PortraitPicker from './PortraitPicker.vue'
+import { portrait } from './portraits'
 import {
   ref,
   reactive,
@@ -17,6 +19,8 @@ import {
   Check,
   Crosshair,
   House,
+  Trophy,
+  Search,
   Bookmark,
   ChevronDown,
   ChevronLeft,
@@ -42,7 +46,6 @@ import {
   Play,
   Send,
   Plus,
-  Minus,
   X,
   ArrowLeft,
   RefreshCw,
@@ -53,7 +56,10 @@ import {
   Square,
   ChevronUp,
   Trash2,
+  Upload,
 } from 'lucide-vue-next'
+import Preferences from './Preferences.vue'
+import LoginPanel from './LoginPanel.vue'
 import Home from './Home.vue'
 import Assignments from './Assignments.vue'
 import './polish.css'
@@ -61,7 +67,7 @@ const Editor = defineAsyncComponent(() => import('./Editor.vue'))
 import { demo, starter, code } from './examples'
 import { statementMarkdown } from './statement'
 import { statusNames, summarize } from './progress'
-import { useSchool, letter, read, write, bridge, needsBridge } from './session'
+import { useSchool, letter, read, write } from './session'
 const render = ref(null)
 const message = ref('')
 let timer
@@ -85,13 +91,14 @@ const {
   days,
   list,
   user,
-  identity,
+  maxMode,
   modal,
   error,
   loading,
   authBusy,
   selected,
   questions,
+  questionError,
   idx,
   stats,
   assignment,
@@ -109,18 +116,48 @@ const {
   change,
   restore,
 } = useSchool(notify)
+const desktop = window.newojDesktop || null
+const browserMode = ref(!!window.newojDesktop?.browserMode)
+const autoUpdate = ref(window.newojDesktop?.autoUpdate ?? true)
+const autoLogin = ref(window.newojDesktop?.autoLogin ?? true)
+const prefStart = ref('')
+const updateState = ref({ phase: 'idle', version: '', percent: 0 })
+const updateDismissed = ref(false)
+const installingUpdate = ref(false)
+const dragging = ref(false)
+const filePicker = ref(null)
+let dragDepth = 0
 const settings = reactive({
-  ...{ font: 'JetBrains Mono', size: 15, tab: 4, wrap: false, dark: false, complete: true },
+  ...{
+    font: 'JetBrains Mono',
+    size: 15,
+    tab: 4,
+    wrap: false,
+    dark: window.newojDesktop?.systemDark ?? false,
+    complete: true,
+    motion: true,
+    avatar: 'tangerine',
+    compact: false,
+  },
   ...read('settings', {}),
 })
 watch(settings, (x) => write('settings', x))
+watch(
+  () => settings.dark,
+  (dark) => window.newojDesktop?.setTheme(dark),
+  { immediate: true }
+)
+const defaultSplit = 50
+const savedSplit = read('ratio', defaultSplit)
 const workspace = ref(),
   article = ref(),
   dialog = ref(),
   panel = ref(),
   mobile = ref('read'),
   focus = ref(''),
-  ratio = ref(read('ratio', 46)),
+  ratio = ref(
+    Number.isFinite(savedSplit) && savedSplit >= 32 && savedSplit <= 68 ? savedSplit : defaultSplit
+  ),
   rowHeight = ref(0)
 const lang = ref('cpp'),
   source = ref(''),
@@ -200,6 +237,20 @@ function openTask(item) {
   goHome('assignments')
   catalog.value.reveal(item)
 }
+function viewStandings() {
+  openTask(selected.value)
+  nextTick(() => catalog.value?.showRank())
+}
+const jumpQuery = ref('')
+const quickRows = computed(() =>
+  questions.value
+    .map((item, index) => ({ item, index }))
+    .filter(({ item, index }) =>
+      (letter(index) + ' ' + item.title + ' ' + item.pid)
+        .toLowerCase()
+        .includes(jumpQuery.value.trim().toLowerCase())
+    )
+)
 function showHome() {
   goHome('home')
 }
@@ -212,7 +263,7 @@ watch(home, async (value) => {
 const locked = computed(() => loading.value || sending.value)
 const focused = computed(() => focus.value === 'code')
 const labels = {
-  settings: '编辑器设置',
+  settings: '设置',
   login: '登录 LBOJ',
   assignments: '比赛作业',
   profile: '个人数据',
@@ -415,6 +466,10 @@ async function judge(sid) {
       result.value = { ...info, sid, ok: info.done ? info.code === 4 : undefined }
       mark(target.value, !info.done ? 'pending' : info.code === 4 ? 'ac' : 'failed')
       if (info.done) {
+        if (desktop && !document.hasFocus()) {
+          const verdict = info.code === 4 ? '答案正确' : info.label || '评测完成'
+          desktop.notify(`#${sid} · ${verdict}`, problem.value.title)
+        }
         if (left.value === 'history') records()
         return
       }
@@ -428,14 +483,141 @@ async function judge(sid) {
   }
 }
 function close() {
-  if (!authBusy.value) {
-    identity.password = ''
-    open('')
+  if (!authBusy.value) open('')
+}
+async function readImportedFile(file) {
+  if (file.size > 2_000_000) throw Error('文件超过 2 MB，无法导入')
+  const buffer = await file.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^\uFEFF/, '')
+  } catch {
+    try {
+      return new TextDecoder('gbk').decode(buffer)
+    } catch {
+      return new TextDecoder().decode(buffer)
+    }
   }
 }
-function resetSplit() {
-  ratio.value = 46
-  write('ratio', 46)
+async function applyImportedCode(name, content) {
+  if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
+  if (typeof content !== 'string') return notify('无法读取文件内容')
+  if (home.value) {
+    await change(idx.value)
+    await nextTick()
+    if (home.value) return notify('请先进入一道题目，再导入代码')
+  }
+  edit(content)
+  result.value = null
+  mobile.value = 'code'
+  notify('已导入 ' + name + '，替换了当前题目草稿')
+}
+async function importCode() {
+  if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
+  if (desktop) {
+    const file = await desktop.openCode()
+    if (!file) return
+    if (file.error) return notify(file.error)
+    await applyImportedCode(file.name, file.content)
+  } else {
+    filePicker.value?.click()
+  }
+}
+async function pickFile(file) {
+  try {
+    const content = await readImportedFile(file)
+    await applyImportedCode(file.name, content)
+  } catch (error) {
+    notify(error.message || '无法读取所选文件')
+  }
+}
+function onFilePicked(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (file) pickFile(file)
+}
+async function exportCode() {
+  if (!desktop) return
+  const saved = await desktop.saveCode(source.value, `main.${lang.value}`)
+  if (saved?.path) notify('已导出到 ' + saved.path)
+  else if (saved?.error) notify(saved.error)
+}
+function toggleAutoUpdate(enabled) {
+  if (!desktop) return
+  autoUpdate.value = enabled
+  desktop.setAutoUpdate(enabled)
+}
+function toggleAutoLogin(enabled) {
+  if (!desktop) return
+  autoLogin.value = enabled
+  desktop.setAutoLogin(enabled)
+}
+function checkUpdates() {
+  if (!desktop) return
+  notify('正在检查更新…')
+  desktop.checkForUpdates()
+}
+function installUpdate() {
+  if (!desktop || installingUpdate.value) return
+  if (running.value || sending.value) return notify('请等本次运行或提交完成后再安装')
+  installingUpdate.value = true
+  const done = () => {
+    installingUpdate.value = false
+    notify('安装新版本失败，请稍后重试')
+  }
+  desktop.installUpdate().then((result) => {
+    if (!result?.ok) done()
+  }, done)
+}
+async function toggleBrowserMode(enabled) {
+  if (!desktop) return
+  if (enabled && (running.value || sending.value)) {
+    notify('评测进行中，暂时不能切换模式')
+    return
+  }
+  browserMode.value = enabled
+  if (enabled) notify('正在切换到浏览器模式…')
+  try {
+    const result = await desktop.setBrowserMode(enabled)
+    if (enabled && !result?.ok) {
+      browserMode.value = false
+      notify('无法启动本地服务，请检查端口是否被占用')
+    }
+  } catch {
+    browserMode.value = !enabled
+    notify('切换模式失败，请重试')
+  }
+}
+function hasFiles(e) {
+  return [...(e.dataTransfer?.types || [])].includes('Files')
+}
+function onDragEnter(e) {
+  if (!hasFiles(e)) return
+  dragDepth++
+  dragging.value = true
+}
+function onDragOver(e) {
+  if (!hasFiles(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+function onDragLeave(e) {
+  if (!hasFiles(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (!dragDepth) dragging.value = false
+}
+function onDrop(e) {
+  const files = [...(e.dataTransfer?.files || [])]
+  dragDepth = 0
+  dragging.value = false
+  if (!files.length) return
+  e.preventDefault()
+  if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
+  const file = files.find((f) => /\.(c|cc|cpp|cxx|h|hpp)$/i.test(f.name)) || files[0]
+  pickFile(file)
+}
+function setSplit(value) {
+  ratio.value = Math.max(32, Math.min(68, value))
+  write('ratio', ratio.value)
 }
 function resize(e, vertical) {
   e.preventDefault()
@@ -451,10 +633,12 @@ function resize(e, vertical) {
   }
   node.onlostpointercapture = () => {
     node.onpointermove = null
-    write('ratio', ratio.value)
+    if (!vertical) setSplit(ratio.value)
   }
 }
 watch(modal, async (name) => {
+  jumpQuery.value = ''
+  if (!name) prefStart.value = ''
   await nextTick()
   if (name && !dialog.value.open) dialog.value.showModal()
   if (!name) dialog.value.close()
@@ -492,13 +676,64 @@ watch(
   },
   { immediate: true }
 )
+const dashboard = ref()
+const pins = ref([])
+watch(
+  user,
+  () => {
+    pins.value = read('pins-' + (user.value || 'guest'), [])
+  },
+  { immediate: true }
+)
+function pin(cid) {
+  pins.value = pins.value.includes(cid) ? pins.value.filter((v) => v !== cid) : [cid, ...pins.value]
+  if (!write('pins-' + (user.value || 'guest'), pins.value)) notify('置顶保存失败')
+}
 function escape(e) {
+  if (e.ctrlKey && !modal.value && !e.isComposing) {
+    if (e.key === ',') {
+      e.preventDefault()
+      open('settings')
+    }
+    if (home.value && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      if (homeTab.value === 'assignments') catalog.value?.search()
+      else if (user.value || homeTab.value === 'stars') dashboard.value?.search()
+      else {
+        goHome('assignments')
+        nextTick(() => catalog.value?.search())
+      }
+    }
+  }
   if (e.key === 'Escape' && !modal.value) focus.value = ''
 }
+let removeMenu, removeToast, removeUpdate
 onMounted(() => {
   restore()
   window.addEventListener('hashchange', route)
   window.addEventListener('keydown', escape)
+  if (desktop) {
+    removeMenu = desktop.onMenu((action) => {
+      if (action === 'import') importCode()
+      else if (action === 'export') exportCode()
+      else if (action === 'scripts') {
+        prefStart.value = '全局脚本'
+        open('settings')
+      }
+    })
+    removeToast = desktop.onToast((text) => notify(text))
+    removeUpdate = desktop.onUpdateState((state) => {
+      updateState.value = state || { phase: 'idle', version: '', percent: 0 }
+      if (state?.phase === 'downloaded') updateDismissed.value = false
+    })
+    desktop.getUpdateState?.().then((state) => {
+      if (state) updateState.value = state
+    })
+  }
+  window.addEventListener('dragenter', onDragEnter)
+  window.addEventListener('dragover', onDragOver)
+  window.addEventListener('dragleave', onDragLeave)
+  window.addEventListener('drop', onDrop)
 })
 onBeforeUnmount(() => {
   clearTimeout(copyTimer)
@@ -507,13 +742,29 @@ onBeforeUnmount(() => {
   clearTimeout(formatTimer)
   clearTimeout(flashTimer)
   stop()
+  removeMenu?.()
+  removeToast?.()
+  removeUpdate?.()
   window.removeEventListener('hashchange', route)
   window.removeEventListener('keydown', escape)
+  window.removeEventListener('dragenter', onDragEnter)
+  window.removeEventListener('dragover', onDragOver)
+  window.removeEventListener('dragleave', onDragLeave)
+  window.removeEventListener('drop', onDrop)
 })
 </script>
 
 <template>
-  <div class="app" :class="{ dark: settings.dark, 'at-home': home }">
+  <div
+    class="app"
+    :class="{
+      dark: settings.dark,
+      compact: settings.compact,
+      still: !settings.motion,
+      'at-home': home,
+      desktop: !!desktop,
+    }"
+  >
     <header>
       <button class="brand" title="返回首页" @click="showHome()" :disabled="sending">
         <img src="/logo.svg" alt="" />NewOJ
@@ -560,12 +811,20 @@ onBeforeUnmount(() => {
         :disabled="sending"
         @click="open(user ? 'profile' : 'login')"
       >
-        <img src="/avatar.svg" alt="" /><span>{{ user || '登录 LBOJ' }}</span
-        ><ChevronDown />
+        <img :src="portrait(settings.avatar)" alt="" /><span>{{ user || '登录 LBOJ' }}</span>
+        <strong v-if="maxMode" class="max-mark">Max</strong>
+        <ChevronDown />
       </button>
     </header>
     <Assignments
       ref="catalog"
+      :api="api"
+      :question-error="questionError"
+      :favorites="favorites"
+      :motion="settings.motion"
+      :pins="pins"
+      @pin="pin"
+      @favorite="favorite"
       v-show="home && homeTab === 'assignments'"
       :active="home && homeTab === 'assignments'"
       :user="user"
@@ -576,6 +835,7 @@ onBeforeUnmount(() => {
       :selected="selected"
       :progress="progress"
       :loading="loading || sending"
+      :dark="settings.dark"
       @select="choose($event, true, true)"
       @question="change($event, true)"
       @demo="resume({ ...$event, task: demo })"
@@ -583,6 +843,10 @@ onBeforeUnmount(() => {
       @sync="sync()"
     />
     <Home
+      ref="dashboard"
+      :motion="settings.motion"
+      :pins="pins"
+      @pin="pin"
       v-show="home && homeTab !== 'assignments'"
       :dark="settings.dark"
       :active="home && homeTab !== 'assignments'"
@@ -711,18 +975,24 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </article>
-        <div v-if="loading && !modal" class="loading"><LoaderCircle class="spin" /></div>
+        <div v-if="loading && !modal" class="panel-loader"><LoaderCircle class="spin" /></div>
       </section>
       <div
         class="resizer"
         role="separator"
         aria-label="调整分屏比例"
         aria-orientation="vertical"
+        aria-valuemin="32"
+        aria-valuemax="68"
+        :aria-valuenow="Math.round(ratio)"
+        :aria-valuetext="'题面占 ' + Math.round(ratio) + '%'"
+        title="拖动调整题面宽度，双击恢复左右等宽"
         tabindex="0"
-        @keydown.left.prevent="ratio = Math.max(32, ratio - 2)"
-        @keydown.right.prevent="ratio = Math.min(68, ratio + 2)"
+        @keydown.left.prevent="setSplit(ratio - 2)"
+        @keydown.right.prevent="setSplit(ratio + 2)"
+        @keydown.enter.prevent="setSplit(defaultSplit)"
         @pointerdown="resize($event, false)"
-        @dblclick="resetSplit"
+        @dblclick="setSplit(defaultSplit)"
       ></div>
       <section ref="panel" class="work panel" :class="{ working: running || sending }">
         <nav class="toolbar tools">
@@ -880,6 +1150,14 @@ onBeforeUnmount(() => {
             ><CloudCheck v-if="saved" /><CloudOff v-else />{{ saved ? '已自动保存' : '保存失败' }}</span
           >
           <span class="position">行 {{ pos[0] }}，列 {{ pos[1] }}</span>
+          <button
+            class="import-code"
+            title="导入 .cpp / .c 代码文件（Ctrl+O），替换当前题目草稿"
+            :disabled="sending || running"
+            @click="importCode"
+          >
+            <Upload />导入代码
+          </button>
           <div class="spacer"></div>
           <button class="run" title="Ctrl + Enter" :disabled="sending || loading" @click="run">
             <Square v-if="running" /><Play v-else />{{ running ? '停止' : '运行' }}
@@ -890,9 +1168,15 @@ onBeforeUnmount(() => {
         </footer>
       </section>
     </main>
-    <dialog ref="dialog" @cancel.prevent="close" @click.self="close">
+    <dialog
+      ref="dialog"
+      :class="{ prefs: modal === 'settings', 'sign-in': modal === 'login' }"
+      :aria-label="labels[modal]"
+      @cancel.prevent="close"
+      @click.self="close"
+    >
       <div class="dialog-inner" :key="modal">
-        <div class="dialog-title">
+        <div v-if="modal !== 'login'" class="dialog-title">
           <button v-if="modal === 'questions'" class="icon" title="返回作业" @click="open('assignments')">
             <ArrowLeft />
           </button>
@@ -900,81 +1184,57 @@ onBeforeUnmount(() => {
           <div class="spacer"></div>
           <button class="icon" title="关闭" :disabled="authBusy" @click="close"><X /></button>
         </div>
-        <div class="settings" v-if="modal === 'settings'">
-          <label
-            >代码字体<select v-model="settings.font">
-              <option>JetBrains Mono</option>
-              <option>Fira Code</option>
-              <option>Consolas</option>
-              <option>monospace</option>
-            </select></label
-          >
-          <label
-            >字号
-            <div class="step">
-              <button class="icon" :disabled="settings.size <= 12" @click="settings.size--"><Minus /></button
-              >{{ settings.size }} px<button
-                class="icon"
-                :disabled="settings.size >= 26"
-                @click="settings.size++"
-              >
-                <Plus />
-              </button></div
-          ></label>
-          <label
-            >缩进宽度<select v-model.number="settings.tab">
-              <option v-for="n in [2, 4, 8]" :value="n">{{ n }} 个空格</option>
-            </select></label
-          >
-          <label>智能代码补全<input type="checkbox" v-model="settings.complete" /></label>
-          <label>自动换行<input type="checkbox" v-model="settings.wrap" /></label>
-          <label>深色模式<input type="checkbox" v-model="settings.dark" /></label>
-          <p>
-            <template v-if="settings.complete">Ctrl + 空格 补全　·　Tab 接受　·　</template>Ctrl + Enter
-            运行　·　Ctrl + F 查找
-          </p>
-        </div>
+        <Preferences
+          v-if="modal === 'settings'"
+          :settings="settings"
+          :desktop="desktop"
+          :home="home"
+          :browser-mode="browserMode"
+          :auto-update="autoUpdate"
+          :auto-login="autoLogin"
+          :update-state="updateState"
+          :notice="message"
+          :start="prefStart"
+          :busy="running || sending"
+          @browser="toggleBrowserMode"
+          @auto="toggleAutoUpdate"
+          @auto-login="toggleAutoLogin"
+          @check="checkUpdates"
+          @install="installUpdate"
+          @import="importCode"
+          @export="exportCode"
+        />
         <template v-else-if="modal === 'statement'">
           <p>浏览器未允许自动复制。请按 Ctrl+C 或长按选中的题面复制。</p>
           <textarea class="manual-copy" aria-label="Markdown 题面" readonly :value="manualCopy"></textarea>
         </template>
-        <form v-else-if="modal === 'login'" @submit.prevent="login">
-          <p v-if="needsBridge">
-            学校登录需先在电脑上运行 <strong>connect-pages.cmd</strong>，保持窗口开启。<a
-              href="https://github.com/Lumina-2013/NewOJ#readme"
-              target="_blank"
-              rel="noopener noreferrer"
-              >查看连接说明</a
-            >
-          </p>
-          <label
-            >用户名（学号）<input
-              required
-              v-model.trim="identity.user"
-              placeholder="输入 LBOJ 学号"
-              autocomplete="username"
-          /></label>
-          <label
-            >密码<input
-              type="password"
-              required
-              v-model="identity.password"
-              placeholder="输入密码"
-              autocomplete="current-password"
-          /></label>
-          <p>
-            通过 {{ bridge.startsWith('https:') ? bridge : '本机服务' }} 连接 lboj.com.cn。学校仅提供
-            HTTP，凭据和代码存在被截获的风险。请在可信网络使用，避免复用密码。
-          </p>
-          <button class="primary" :disabled="authBusy">
-            <LoaderCircle v-if="authBusy" class="spin" />{{ authBusy ? '登录中…' : '登录并同步作业' }}
-          </button>
-        </form>
+        <LoginPanel
+          v-else-if="modal === 'login'"
+          :login="login"
+          :busy="authBusy"
+          :error="error"
+          @edit="error = ''"
+          @close="close"
+        />
         <template v-else-if="modal === 'questions'">
-          <p>{{ selected.title }} · {{ questions.length }} 题</p>
+          <div class="jump-heading">
+            <span>{{ selected.title }} · {{ questions.length }} 题</span>
+            <button v-if="selected.cid !== 'demo' && !sending" class="rank-link" @click="viewStandings">
+              <Trophy />排行榜
+            </button>
+          </div>
+          <div v-if="questions.length > 6" class="find">
+            <Search /><input
+              type="search"
+              aria-label="筛选题单"
+              v-model="jumpQuery"
+              placeholder="输入题号或题目名称"
+              @keydown.enter="quickRows.length && change(quickRows[0].index, true)"
+            />
+          </div>
           <div class="rows">
             <button
-              v-for="(item, i) in questions"
+              v-for="{ item, index: i } in quickRows"
               :key="item.pid"
               class="row question-row"
               :aria-current="item.cid === problem.cid && item.pid === problem.pid ? 'true' : undefined"
@@ -991,19 +1251,27 @@ onBeforeUnmount(() => {
               <ChevronRight />
             </button>
             <p v-if="!questions.length && !loading && !error">没有可读取的题目，比赛可能未开放或需要权限。</p>
+            <p v-else-if="jumpQuery && !quickRows.length">没有匹配的题目</p>
           </div>
           <div v-if="loading" class="empty"><LoaderCircle class="spin" />加载中…</div>
         </template>
         <template v-else-if="modal === 'profile'">
-          <h3>{{ user }}</h3>
-          <div class="settings">
-            <label
-              >排名 <b>{{ stats.rank ?? '—' }}</b></label
-            ><label
-              >积分 <b>{{ stats.points ?? '—' }}</b></label
-            ><label
-              >已通过 <b>{{ stats.solved ?? '—' }}</b></label
-            >
+          <div class="who">
+            <img :src="portrait(settings.avatar)" alt="" />
+            <h3>{{ user }}</h3>
+            <strong v-if="maxMode" class="max-mark">Max</strong>
+          </div>
+          <PortraitPicker v-model="settings.avatar" />
+          <div class="metrics">
+            <div>
+              排名 <b>{{ stats.rank ?? '—' }}</b>
+            </div>
+            <div>
+              积分 <b>{{ stats.points ?? '—' }}</b>
+            </div>
+            <div>
+              已通过 <b>{{ stats.solved ?? '—' }}</b>
+            </div>
           </div>
           <p>未读取到的数据以横线显示。退出后代码草稿仍保存在本机。</p>
           <button class="run" @click="logout"><LogOut />退出登录</button>
@@ -1027,9 +1295,48 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </template>
-        <p v-if="error" class="bad" role="alert">{{ error }}</p>
+        <p v-if="error && modal !== 'login'" class="bad" role="alert">{{ error }}</p>
       </div>
     </dialog>
+    <input
+      ref="filePicker"
+      class="file-picker"
+      type="file"
+      accept=".c,.cc,.cpp,.cxx,.h,.hpp,.txt"
+      @change="onFilePicked"
+    />
+    <Transition name="drop">
+      <div v-if="dragging" class="drop-overlay" aria-hidden="true">
+        <div class="drop-card">
+          <div class="drop-icon"><Upload /></div>
+          <strong>松开以导入代码文件</strong>
+          <span>支持 .cpp / .c / .h / .txt · 将替换当前题目的代码草稿</span>
+        </div>
+      </div>
+    </Transition>
+    <Transition name="update">
+      <aside
+        v-if="desktop && updateState.phase === 'downloaded' && !updateDismissed"
+        class="update-card"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="update-text">
+          <strong>新版本 v{{ updateState.version || '' }} 已就绪</strong>
+          <small>草稿与设置会保留</small>
+        </div>
+        <div class="update-actions">
+          <button class="primary update-install" :disabled="installingUpdate" @click="installUpdate">
+            <LoaderCircle v-if="installingUpdate" class="spin" />{{
+              installingUpdate ? '正在安装…' : '立即更新'
+            }}
+          </button>
+          <button class="update-later" :disabled="installingUpdate" @click="updateDismissed = true">
+            {{ autoUpdate ? '退出时安装' : '稍后' }}
+          </button>
+        </div>
+      </aside>
+    </Transition>
     <Transition
       ><div role="status" class="toast" v-if="message">{{ message }}</div></Transition
     >

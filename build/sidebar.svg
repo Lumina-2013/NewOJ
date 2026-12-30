@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+  <rect width="164" height="314" fill="#fff4ec"/>
+  <rect x="36" y="40" width="92" height="92" rx="23" fill="#ff6b2b"/>
+  <g transform="translate(47 51) scale(1.75)">
+    <path d="M2 31 10 8Q11 5 14 5H23L13 33Q12 35 9 35H5Q1 35 2 31" fill="#ffffff"/>
+    <path d="m14 5 10 1 5 28-10 1-8-27Q12 5 14 5" fill="#ffd2b8"/>
+    <path d="M18 32 27 7Q28 5 31 5H36Q39 5 38 9L30 32Q29 35 26 35H21Q19 35 18 32" fill="#ffffff"/>
+  </g>
+  <text x="82" y="174" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="30" font-weight="800" letter-spacing="-1" fill="#2c2623">NewOJ</text>
+  <rect x="58" y="188" width="48" height="4" rx="2" fill="#ff6b2b"/>
+  <text x="82" y="216" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="600" fill="#9a6a52">LBOJ 算法工作台</text>
+  <rect x="22" y="238" width="120" height="56" rx="10" fill="#ffe8d8"/>
+  <g transform="translate(32 256)" font-family="Consolas, monospace" font-size="9" fill="#a05a38">
+    <text x="0" y="0"><tspan fill="#ff6b2b">#include</tspan> &lt;iostream&gt;</text>
+    <text x="0" y="14">int main() {</text>
+    <text x="0" y="28">  return 0; }</text>
+  </g>
+</svg>

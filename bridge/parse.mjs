@@ -275,7 +275,11 @@ function userRecords(html, who) {
     const row = $(el),
       cols = row.find('td'),
       q = params(row.find('a[href*="problem.php"]').first())
-    const uid = params(row.find('a[href*="userinfo.php"]').first()).get('user') || clean(cols.eq(1))
+    const userLink = row.find('a[href*="userinfo.php"], a[href*="contestrank.php"]').first()
+    const uid =
+      (userLink.length &&
+        (params(userLink).get('user') || params(userLink).get('user_id'))) ||
+      clean(cols.eq(1))
     const sid = clean(cols.eq(0)).match(/^\d+/)?.[0]
     if (!numeric(sid) || uid.toLowerCase() !== who.toLowerCase()) return
     const code = row.find('[result]').attr('result')

@@ -1,0 +1,429 @@
+/* Each plate follows the pointer in image space. Keep type and controls in screen space. */
+.hub .landscape {
+  --wash: 222 244 255;
+  --cover-dim: #355875;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  height: clamp(224px, 21.5vw, 310px);
+  margin-bottom: 20px;
+  background: #c8eaff;
+  border-radius: 20px;
+  color: #102d49;
+  -webkit-app-region: no-drag;
+  touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
+}
+.hub .landscape.sunset {
+  height: clamp(204px, 19vw, 272px);
+  color: #402925;
+  background: #ffe2c2;
+  --wash: 255 242 217;
+  --cover-dim: #78503c;
+}
+.hub .landscape.night {
+  background: #081e41;
+  color: #f8fbff;
+  --cover-dim: #c8e2ff;
+}
+.panorama,
+.paint,
+.paint img,
+.landscape::before,
+.landscape::after,
+.air,
+.envelope,
+.envelope img {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.panorama,
+.balloon,
+.envelope,
+.sky-mode {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.panorama {
+  isolation: isolate;
+  contain: layout;
+}
+.landscape.in-view .panorama,
+.landscape.in-view .balloon {
+  will-change: transform;
+}
+.landscape img {
+  -webkit-user-drag: none;
+}
+.paint.moonlit {
+  mask-image: linear-gradient(106deg, transparent 42%, black 58%);
+  mask-size: 275% 100%;
+  mask-position: 0% 0;
+  transition: mask-position 0.97s cubic-bezier(0.45, 0.03, 0.22, 1);
+}
+.night .paint.moonlit {
+  mask-position: 100% 0;
+}
+.landscape.sweeping {
+  cursor: ew-resize;
+  user-select: none;
+}
+.landscape.sweeping .paint.moonlit {
+  mask-position: var(--reveal) 0;
+  transition: none;
+}
+.landscape.sweeping .sky-mode i {
+  transform: translateX(var(--reveal));
+  opacity: 0.42;
+  transition: none;
+}
+.landscape.sweeping::before {
+  opacity: calc(1 - var(--shade));
+  transition: none;
+}
+.landscape.sweeping::after {
+  opacity: var(--shade);
+  transition: none;
+}
+.landscape.sweeping .cover-text,
+.landscape.sweeping .cover-text .eyebrow,
+.landscape.sweeping .cover-text .sub-go {
+  transition: none;
+}
+.landscape.sweeping .cover-text {
+  color: #102d49;
+  --cover-dim: #355875;
+}
+.landscape.sweeping.sunset .cover-text {
+  color: #402925;
+  --cover-dim: #78503c;
+}
+.landscape.sweeping.moon-type .cover-text {
+  color: #f8fbff;
+  --cover-dim: #c8e2ff;
+}
+.landscape:before,
+.landscape:after {
+  content: '';
+  z-index: 1;
+  transition: opacity 0.47s ease-in-out 0.13s;
+}
+.landscape:before {
+  background: linear-gradient(
+    96deg,
+    rgb(var(--wash) / 0.9),
+    rgb(var(--wash) / 0.72) 24%,
+    rgb(var(--wash) / 0.14) 46%,
+    transparent 64%
+  );
+}
+.landscape:after {
+  background: linear-gradient(96deg, #091e40ea, #0b244bb8 23%, #0a254917 43%, transparent 56%);
+  opacity: 0;
+}
+.landscape.night:before {
+  opacity: 0;
+}
+.landscape.night:after {
+  opacity: 1;
+}
+.hub .cover-text {
+  position: relative;
+  z-index: 3;
+  width: fit-content;
+  transition: color 0.34s ease-in-out 0.18s;
+}
+.cover-text .eyebrow,
+.cover-text .sub-go,
+.cover-text h1 b {
+  transition: color 0.34s ease-in-out 0.18s;
+}
+.cover-text .eyebrow {
+  font-size: 14px;
+  letter-spacing: 0.3px;
+}
+.cover-text h1 {
+  letter-spacing: -0.9px;
+  line-height: 1.3;
+  margin: 14px 0 25px;
+  text-wrap: balance;
+}
+.night .cover-text h1 b {
+  color: #ff915f;
+}
+.landscape .go {
+  background: #fa5c21;
+  box-shadow:
+    0 5px 15px #c651202a,
+    inset 0 1px 0 #ffffff36;
+  border-radius: 12px;
+  min-height: 45px;
+}
+.landscape .go:hover:not(:disabled) {
+  box-shadow: 0 8px 20px #c5421b40;
+}
+.landscape .go:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+.cover-text .sub-go {
+  max-width: min(20vw, 260px);
+}
+.night .cover-text .sub-go:hover:not(:disabled) {
+  color: #fff;
+}
+.air {
+  z-index: 2;
+}
+.paint .cat-layer,
+.paint .rail-layer {
+  position: absolute;
+  pointer-events: none;
+  left: calc(1570 / 2172 * 100%);
+  top: calc(120 / 724 * 100%);
+  width: calc(570 / 2172 * 100%);
+  height: calc(420 / 724 * 100%);
+}
+.paint .rail-layer {
+  left: calc(1100 / 2172 * 100%);
+  top: calc(334 / 724 * 100%);
+  width: calc(540 / 2172 * 100%);
+  height: calc(132 / 724 * 100%);
+}
+.hub .landscape button:is(.cat-hit, .train-hit, .balloon),
+.hub .landscape button:is(.cat-hit, .train-hit, .balloon):hover:not(:disabled) {
+  display: block;
+  position: absolute;
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  outline-offset: 1px;
+  transition: none;
+  color: inherit;
+  border-radius: 45%;
+  -webkit-user-drag: none;
+}
+.hub .landscape button.cat-hit {
+  left: 73.6%;
+  width: 11%;
+  top: 20%;
+  height: 53%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hub .landscape button.train-hit {
+  left: 60.2%;
+  width: 10.7%;
+  top: 52.2%;
+  height: 10.6%;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hub .landscape button.train-hit:hover {
+  left: 59.9%;
+  width: 13.4%;
+}
+.hub .landscape button:is(.cat-hit, .train-hit):active {
+  transform: none;
+}
+.hub .landscape button.balloon {
+  cursor: grab;
+  touch-action: none;
+  left: 0;
+  top: 0;
+  height: 78%;
+  width: auto;
+  aspect-ratio: 2 / 3;
+  z-index: 3;
+  transform-origin: 50% 40%;
+}
+.hub .landscape button.balloon:active {
+  cursor: grabbing;
+}
+.hub .landscape button:is(.balloon, .cat-hit, .train-hit):focus-visible {
+  outline: 2px solid white;
+  box-shadow: 0 0 0 4px #21488399;
+}
+.envelope {
+  transform-origin: 50% 67%;
+  transition: transform 0.42s var(--ease);
+}
+.envelope img {
+  transition: filter 0.6s ease-out;
+  object-fit: contain;
+}
+.night .envelope img {
+  filter: saturate(0.98) brightness(0.93) drop-shadow(0 0 17px #ff782952);
+}
+.balloon:hover .envelope {
+  transform: translateY(-2px) scale(1.03);
+}
+.dragging .balloon .envelope {
+  transform: scale(0.96);
+}
+.envelope i {
+  opacity: 0.14;
+  position: absolute;
+  inset: 16% 6% 14%;
+  background: radial-gradient(ellipse at 50% 76%, #fff5a8, #fe9240c7 22%, #f9763c33 48%, transparent 67%);
+  mix-blend-mode: screen;
+  transition: opacity 0.55s ease-out;
+}
+.night .envelope i {
+  opacity: 0.6;
+}
+.reacting .balloon .envelope i,
+.dragging .balloon .envelope i {
+  opacity: 0.98;
+  transition-duration: 0.14s;
+}
+.sky-mode {
+  --mode-size: 31px;
+  z-index: 4;
+  position: absolute;
+  right: 17px;
+  bottom: 16px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  border-radius: 48px;
+  border: 1px solid #fff6;
+  background: #132a3f61;
+  backdrop-filter: blur(12px) saturate(1.16);
+  box-shadow: 0 2px 12px #17283d1c;
+}
+.sky-mode i {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  pointer-events: none;
+  width: var(--mode-size);
+  height: var(--mode-size);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #14234130;
+  transition: transform 0.42s cubic-bezier(0.2, 0.95, 0.32, 1.1);
+}
+.night .sky-mode i {
+  transform: translateX(var(--mode-size));
+}
+.hub .sky-mode button,
+.hub .sky-mode button:hover:not(:disabled) {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 50%;
+  width: var(--mode-size);
+  height: var(--mode-size);
+  color: white;
+  background: none;
+}
+.hub .sky-mode button[aria-pressed='true'],
+.hub .sky-mode button[aria-pressed='true']:hover {
+  color: #ed6220;
+}
+.hub .night .sky-mode button[aria-pressed='true'],
+.hub .night .sky-mode button[aria-pressed='true']:hover {
+  color: #294670;
+}
+.hub .sweeping .sky-mode button[aria-pressed] {
+  color: white;
+  text-shadow: 0 1px 2px #14234170;
+}
+.sky-mode svg.lucide {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.15;
+  transition: transform 0.34s var(--ease);
+}
+.sky-mode button:hover svg.lucide {
+  transform: rotate(22deg) scale(1.11);
+}
+.hub .sky-mode button:focus-visible {
+  outline-color: #fff;
+  outline-offset: 2px;
+}
+@media (max-width: 1100px) {
+  .cover-text h1 {
+    margin: 11px 0 20px;
+  }
+  .landscape .go {
+    min-height: 42px;
+  }
+}
+@media (max-width: 850px) {
+  .hub .landscape,
+  .hub .landscape.sunset {
+    height: 210px;
+    margin-bottom: 15px;
+  }
+  .hub .cover-text h1 {
+    font-size: clamp(24px, 3.7vw, 30px);
+  }
+  .cover-text .actions {
+    gap: 11px;
+  }
+  .cover-text .sub-go {
+    font-size: 13px;
+  }
+}
+@media (max-width: 680px) {
+  .hub .landscape,
+  .hub .landscape.sunset {
+    height: 194px;
+    border-radius: 16px;
+  }
+  .hub .cover-text {
+    max-width: 62%;
+  }
+  .hub .cover-text h1 {
+    font-size: clamp(19px, 4.9vw, 27px);
+    margin: 9px 0 16px;
+  }
+  .cover-text .eyebrow {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .landscape .go {
+    min-height: 37px;
+  }
+  .landscape:before {
+    background: linear-gradient(92deg, rgb(var(--wash) / 0.96), rgb(var(--wash) / 0.77) 36%, transparent 75%);
+  }
+  .landscape:after {
+    background: linear-gradient(92deg, #081e40eb, #081f45ac 35%, transparent 76%);
+  }
+  .sky-mode {
+    right: 10px;
+    bottom: 9px;
+    --mode-size: 28px;
+    padding: 2px;
+  }
+  .sky-mode i {
+    left: 2px;
+    top: 2px;
+  }
+  .sky-mode svg.lucide {
+    height: 16px;
+    width: 16px;
+  }
+}
+.app.still .landscape::before,
+.app.still .landscape::after,
+.app.still .landscape * {
+  transition-delay: 0s !important;
+  animation-delay: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .landscape::before,
+  .app .landscape::after,
+  .app .landscape * {
+    transition-delay: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

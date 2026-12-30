@@ -5,8 +5,15 @@ let run
 // archives by their build receipt, so changing compiler versions invalidates them.
 async function loadCompiler(baseUrl) {
   const rawFetch = self.fetch.bind(self)
-  const bin = new URL('bin/', baseUrl).href
-  const files = await rawFetch(new URL('asset-receipts.json', baseUrl)).then((r) => r.json())
+  const actual = new URL(baseUrl)
+  const hosted = actual.protocol === 'http:' || actual.protocol === 'https:'
+  // The compiler runtime only accepts http(s) base URLs. Desktop builds serve files from
+  // the app:// scheme, so map a virtual http origin back to the bundled files in self.fetch.
+  const virtual = hosted
+    ? actual
+    : new URL('http://newoj.local' + actual.pathname + actual.search)
+  const bin = new URL('bin/', actual).href
+  const files = await rawFetch(new URL('asset-receipts.json', actual)).then((r) => r.json())
   const total = Object.entries(files).reduce((n, [key, f]) => n + (key.startsWith('bin/') ? f.bytes : 0), 0)
   let received = 0,
     last = -1
@@ -18,22 +25,42 @@ async function loadCompiler(baseUrl) {
       last = percent
     }
   }
+  function translate(url) {
+    if (hosted) return url
+    if (url.origin !== virtual.origin || !url.pathname.startsWith(virtual.pathname)) return url
+    const mapped = new URL(url.href.slice(virtual.href.length), actual.href)
+    if (url.search) mapped.search = url.search
+    return mapped
+  }
   let cache
   try {
     cache = await caches.open('newoj-compiler-v1')
   } catch {}
+  async function forward(url, init, mapped) {
+    const response = await rawFetch(url, init)
+    if (hosted || !mapped) return response
+    // The runtime rejects a response whose final URL differs from its virtual http URL.
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    })
+  }
   self.fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input, self.location.href)
+    const requested = new URL(input instanceof Request ? input.url : input, self.location.href)
+    const url = translate(requested)
     const file = files['bin/' + url.pathname.split('/').pop()]
-    if (!url.href.startsWith(bin) || !file) return rawFetch(input, init)
-    const key = new URL(url)
+    if (!url.href.startsWith(bin) || !file) return forward(url, init, url !== requested)
+    const key = hosted ? new URL(url) : new URL(url.href.slice(actual.href.length), virtual.href)
     key.searchParams.set('version', file.sha256)
     const hit = await cache?.match(key).catch(() => null)
     if (hit) {
       advance(file.bytes)
       return hit
     }
-    const response = await rawFetch(input, { ...init, cache: 'force-cache' })
+    const assetUrl = new URL(url)
+    assetUrl.searchParams.set('v', file.sha256)
+    const response = await rawFetch(assetUrl, { ...init, cache: 'force-cache' })
     if (!response.ok || !response.body) return response
     const reader = response.body.getReader()
     const chunks = []
@@ -50,9 +77,9 @@ async function loadCompiler(baseUrl) {
     return new Response(blob)
   }
   try {
-    return await createToolchain({ baseUrl: new URL(baseUrl) })
+    return await createToolchain({ baseUrl: virtual })
   } finally {
-    self.fetch = rawFetch
+    if (hosted) self.fetch = rawFetch
   }
 }
 self.onmessage = async ({ data: { lang, source, input, baseUrl } }) => {

@@ -148,6 +148,7 @@ test('local simulation of login, authenticated submission, polling and details',
   s.request = async (path, data) => {
     if (path === 'loginpage.php') return '<form action="login.php" onsubmit="return jsMd5();"></form>'
     if (path === 'csrf.php') return '<input name="csrf" value="token">'
+    if (path === 'template/syzoj/login_user_id.php') return '<a href="logout.php">退出</a>'
     if (path === 'login.php') {
       assert.equal(data.get('csrf'), 'token')
       assert.equal(data.get('password').length, 32)
@@ -156,7 +157,7 @@ test('local simulation of login, authenticated submission, polling and details',
     if (path === 'contest.php') return home
     if (path.startsWith('status.php?')) return log
     if (path.startsWith('submitpage.php?')) return form
-    if (path === 'submit.php') {
+    if (path === 'submit.php?ajax') {
       count++
       assert.equal(data.get('pid'), '0')
       assert.equal(data.get('source'), source)
@@ -178,4 +179,52 @@ test('local simulation of login, authenticated submission, polling and details',
   assert.equal(result.score, 100)
   assert.equal(result.tests[0].result, 'AC')
   await assert.rejects(s.execute('result', { sid: '999' }))
+})
+
+test('HUSTOJ 提交跳转中的 top 编号可确认提交', async () => {
+  const s = new School()
+  s.user = 'student'
+  s.request = async (path) => {
+    if (path.startsWith('status.php?')) return log
+    if (path.startsWith('submitpage.php?')) return form
+    if (path === 'csrf.php') return '<input name="csrf" value="token">'
+    if (path === 'submit.php?ajax') {
+      s.lastUrl = 'http://lboj.com.cn/status.php?user_id=student&cid=52&top=257&fixed='
+      return '<html>status page</html>'
+    }
+    throw Error(path)
+  }
+  const { sid } = await s.execute('submit', { ...prob, source: 'int main(){}', language: 'cpp' })
+  assert.equal(sid, '257')
+})
+
+test('提交被冷却拦截时给出明确原因', async () => {
+  const s = new School()
+  s.user = 'student'
+  s.request = async (path) => {
+    if (path.startsWith('status.php?')) return log
+    if (path.startsWith('submitpage.php?')) return form
+    if (path === 'csrf.php') return '<input name="csrf" value="token">'
+    if (path === 'submit.php?ajax') {
+      return '-1'
+    }
+    throw Error(path)
+  }
+  await assert.rejects(
+    s.execute('submit', { ...prob, source: 'int main(){}', language: 'cpp' }),
+    /提交过于频繁/
+  )
+})
+
+test('比赛状态在 contestrank 链接下仍能识别本人记录', () => {
+  const html =
+    '<table>' +
+    row('254', 'student', 0)
+      .replace('userinfo.php?user=student', 'contestrank.php?cid=52&user_id=student')
+      .replace('>昵称<', '>student<') +
+    '</table>'
+  assert.deepEqual(
+    records(html, 'student', prob).map((x) => x.sid),
+    ['254']
+  )
 })
