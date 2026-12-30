@@ -105,6 +105,22 @@ async function exercise() {
     assert(parked > 6400 && changes(-0.65) > 1400 && changes(0.53) > 800, 'train missing')
     for (let i = -90; i <= 90; i++) changes(i / 90)
     assert(changes(0) === parked, 'return pose')
+    // Compare two identical foliage positions, one with and one without
+    // rolling stock. The moving leaves must never reveal the wrap point.
+    for (const tilt of [-0.03, 0.06]) {
+      draw(1, tilt, tilt)
+      const still = new Uint32Array(ctx.getImageData(0, 0, 540, 132).data.buffer)
+      draw(-1, tilt, tilt)
+      const wrapped = new Uint32Array(ctx.getImageData(0, 0, 540, 132).data.buffer)
+      assert(
+        still.every((v, i) => v === wrapped[i]),
+        'train visible under wind'
+      )
+      assert(
+        still.some((v, i) => v !== empty[i]),
+        'grove did not move'
+      )
+    }
   }
   return 'Login privacy, school form, and day/night rail occlusion passed'
 }
@@ -126,6 +142,8 @@ app
     })
     await win.loadFile(join(root, 'dist', 'index.html'))
     console.log(await win.webContents.executeJavaScript('(' + exercise.toString() + ')()'))
+    const exerciseBank = require('./interface-bank.cjs')
+    console.log(await win.webContents.executeJavaScript('(' + exerciseBank.toString() + ')()'))
     app.exit(0)
   })
   .catch((err) => {

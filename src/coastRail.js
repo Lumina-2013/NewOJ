@@ -17,7 +17,7 @@ const flowers =
 // The hillside has to rise above the roof before the track leaves the frame.
 // Use a stand of trees from the same painting, with a ragged sunlit edge and
 // a soft join back into the distant hills at the far right.
-function hillside(ctx, image) {
+function hillside(image) {
   const grove = surface(94, 102)
   const edge = new Path2D(
     'M2 92 L9 86 L8 82 L16 78 L13 73 L16 68 L12 67 L16 63 L12 61 Q10 55 15 52 L19 53 L19 48 L21 47 L20 43 L15 42 L17 39 L14 38 L18 33 L23 32 L25 28 L29 29 L32 21 L38 20 L40 15 L43 17 L48 12 L54 10 L57 12 L61 8 L69 12 L72 10 L79 14 L93 17 V102 H0 Z'
@@ -30,7 +30,7 @@ function hillside(ctx, image) {
   join.addColorStop(0.9, '#0000')
   grove.fillStyle = join
   grove.fillRect(0, 0, 94, 102)
-  ctx.drawImage(grove.canvas, 435, 232)
+  return (ctx) => ctx.drawImage(grove.canvas, 435, 232)
 }
 
 function railing(ctx, dark) {
@@ -62,9 +62,40 @@ function foreground(canvas, image, dark) {
   ctx.translate(0, -top)
   railing(ctx, dark)
   piece(image, village, 95, 225, 53, 107)(ctx)
-  hillside(ctx, image)
-  piece(image, flowers, 432, 280, 105, 66)(ctx)
-  return ctx.canvas
+  const branches = hillside(image)
+  const bloom = piece(image, flowers, 432, 280, 105, 66)
+  const tree = piece(
+    image,
+    'M117 290L118 276L121 261L121 248L125 230L129 229L133 248L132 253L136 273L134 290Z',
+    115,
+    227,
+    25,
+    66
+  )
+  const crown = new Path2D('M118 277 L120 256 L124 229 H131 L135 257 L137 277Z')
+  function rotate(target, sprite, x, y, angle) {
+    target.save()
+    target.translate(x, y)
+    target.rotate(angle)
+    target.translate(-x, -y)
+    sprite(target)
+    target.restore()
+  }
+  return (target, near, far) => {
+    target.drawImage(ctx.canvas, 0, top)
+    if (far) {
+      // Repaint the sliver of foliage behind the moving treetop. Leave the
+      // house facade, viaduct, and lower trunk on the stationary layer.
+      target.save()
+      target.globalAlpha = Math.min(1, Math.abs(far) * 80)
+      target.clip(crown)
+      target.drawImage(image, origin.x + 143, origin.y + 229, 21, 49, 117, 229, 21, 49)
+      target.restore()
+      rotate(target, tree, 127, 289, far)
+    }
+    rotate(target, branches, 474, 330, near)
+    rotate(target, bloom, 473, 341, near * 0.68)
+  }
 }
 
 function rollingStock(image, dark) {
@@ -106,7 +137,7 @@ export function createRail(canvas, image, hills, dark) {
   shade.addColorStop(0.12, '#17314800')
   shade.addColorStop(0.8, '#17314800')
   shade.addColorStop(1, '#0d263de0')
-  return function draw(q) {
+  return function draw(q, near = 0, far = 0) {
     ctx.clearRect(0, top, canvas.width, canvas.height)
     const { x, y, scale } = railPosition(q)
     ctx.save()
@@ -125,6 +156,6 @@ export function createRail(canvas, image, hills, dark) {
     ctx.globalCompositeOperation = 'destination-over'
     landscape(ctx)
     ctx.globalCompositeOperation = 'source-over'
-    ctx.drawImage(front, 0, top)
+    front(ctx, near, far)
   }
 }

@@ -6,18 +6,7 @@
   --edge: 24px;
   --ease: cubic-bezier(0.2, 0.72, 0.22, 1);
 }
-.app:not(.dark) {
-  --bg: #f5f7fa;
-  --ink: #182539;
-  --body: #35435a;
-  --muted: #66758a;
-  --dim: #8794a7;
-  --rule: #e6ebf1;
-  --brand: #ff662d;
-  --accent: #e9511a;
-  --soft: #f4f7fa;
-  --tint: #fff1e8;
-}
+
 .app.compact {
   --line: 46px;
 }
@@ -37,22 +26,6 @@
 .app header .brand img {
   width: 30px;
   height: 30px;
-}
-.app header .home-nav {
-  margin-left: 44px;
-  gap: 26px;
-}
-.app header .home-nav button {
-  font-size: 14px;
-  font-weight: 600;
-  gap: 8px;
-  letter-spacing: 0.2px;
-}
-.app header .home-nav .here::after {
-  bottom: 0;
-  left: 4px;
-  right: 4px;
-  height: 3px;
 }
 .app header .account {
   max-width: 184px;
@@ -132,7 +105,6 @@
 .task-state,
 .sizing,
 .pref-line,
-.cal-footer,
 .schemes button span:last-child {
   display: flex;
   align-items: center;
@@ -245,7 +217,7 @@
   margin: 13px 0 25px;
 }
 .cover-text h1 b {
-  color: #ff632a;
+  color: #087ec4;
 }
 .cover-text .actions {
   gap: 19px;
@@ -262,22 +234,22 @@
   animation-delay: 0.14s;
 }
 .hub .go {
-  background: #ff6027;
+  background: var(--brand);
   color: white;
-  border-radius: 11px;
+  border-radius: 99px;
   min-height: 44px;
   padding: 0 20px;
   gap: 15px;
   flex-shrink: 0;
   font-size: 15px;
   font-weight: 650;
-  box-shadow: 0 4px 10px #f4673230;
+
   transition:
     transform 0.24s,
     background 0.24s;
 }
 .hub .go:hover:not(:disabled) {
-  background: #ed5017;
+  background: var(--accent);
   color: white;
   transform: translateY(-2px);
 }
@@ -297,14 +269,12 @@
 }
 .hub .go svg,
 .go-icon,
-.resume-line svg,
-.shortcut svg:last-child {
+.resume-line svg {
   transition: transform 0.25s var(--ease);
 }
 .hub .go:hover svg,
 .entryline .openline:hover .go-icon,
-.resume-line:hover svg,
-.shortcut:hover svg:last-child {
+.resume-line:hover svg {
   transform: translateX(3px);
 }
 /* Lists and activity */
@@ -473,8 +443,6 @@ svg.go-icon.lucide {
   fill: currentColor;
 }
 .line-name small,
-.side-hint,
-.cal-footer,
 .task-heading small {
   color: var(--muted);
   font-size: 13px;
@@ -493,89 +461,6 @@ svg.go-icon.lucide {
 .rail .resume-line svg {
   color: var(--dim);
   width: 16px;
-}
-.rail .shortcut {
-  display: flex;
-  width: 100%;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: var(--soft);
-  color: var(--body);
-  gap: 10px;
-  margin: 16px 0 8px;
-  justify-content: flex-start;
-  font-weight: 540;
-}
-.rail .shortcut svg:last-child {
-  margin-left: auto;
-  width: 16px;
-  color: var(--dim);
-}
-.cal .paper-head {
-  gap: 2px;
-}
-.cal .month {
-  font-size: 13px;
-  font-weight: 590;
-  padding: 5px 3px;
-}
-.cal .paper-head .icon {
-  height: 24px;
-  width: 24px;
-}
-.day-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  justify-items: center;
-  align-items: center;
-  row-gap: 5px;
-}
-.day-grid small {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 2px 0 6px;
-}
-.day-grid span {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  font-size: 13px;
-  font-weight: 530;
-  color: var(--body);
-  border-radius: 9px;
-  font-variant-numeric: tabular-nums;
-}
-.day-grid .outside {
-  opacity: 0.33;
-}
-.day-grid .practiced {
-  color: var(--accent);
-  background: var(--tint);
-  font-weight: 700;
-}
-.day-grid .today {
-  background: var(--brand);
-  color: white;
-  font-weight: 700;
-}
-.cal-footer {
-  border-top: 1px solid var(--rule);
-  font-size: 12px;
-  gap: 5px;
-  padding: 13px 0 3px;
-  margin-top: 13px;
-}
-.cal-footer span {
-  background: var(--tint);
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px #f5834233;
-  margin-right: 3px;
-}
-.cal-footer b {
-  color: var(--accent);
 }
 .absent {
   display: flex;

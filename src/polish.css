@@ -267,7 +267,7 @@
 }
 .editor .cm-editor .cm-matchingBracket {
   background: var(--tint);
-  outline: 1px solid #ff8b4366;
+  outline: 1px solid #0c9bc666;
   border-radius: 3px;
   color: var(--accent);
 }
@@ -316,7 +316,7 @@
   right: 0;
   content: '';
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--brand), #ffb250, transparent);
+  background: linear-gradient(90deg, transparent, var(--brand), var(--aqua), transparent);
   background-size: 45% 100%;
   background-repeat: no-repeat;
   opacity: 0;
@@ -475,7 +475,7 @@
 .download-progress i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--brand), #ffae48);
+  background: linear-gradient(90deg, var(--brand), var(--aqua));
   transition: width 0.3s;
 }
 .download-progress b {
@@ -650,8 +650,8 @@ dialog {
   display: grid;
   place-items: center;
   color: #fff;
-  background: linear-gradient(135deg, #ff914d, #ee5c1b);
-  box-shadow: 0 7px 16px #ee5c1b45;
+  background: var(--action);
+  box-shadow: 0 7px 16px #066db445;
 }
 .drop-icon svg.lucide {
   width: 22px;

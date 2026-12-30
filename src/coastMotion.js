@@ -1,7 +1,7 @@
 import { background, piece } from './coastArt.js'
 import { createRail } from './coastRail.js'
 import { drawScarf } from './coastScarf.js'
-import { glide, advanceRail, catPose, WIND_PERIOD } from './coastPhysics.js'
+import { glide, advanceRail, trainBreeze, catPose, WIND_PERIOD } from './coastPhysics.js'
 
 // The two lighting plates share the same local coordinate system and the same clock.
 // The rails and the scarf have independent drawing surfaces so idle pixels stay cached.
@@ -108,7 +108,7 @@ function rig(plate) {
     c.restore()
     seaBreeze(c, t, f, dark)
   }
-  const ride = (q) => frame?.drawTrain(q)
+  const ride = (q, breeze) => frame?.drawTrain(q, breeze?.near, breeze?.far)
   Promise.all([original.decode(), hills.decode()])
     .then(() => {
       if (stopped) return
@@ -155,6 +155,7 @@ export function coastMotion(plate) {
     gv = 0,
     trip = 0,
     phase = 0
+  const breeze = trainBreeze()
   const held = new Set()
   const timers = new Map()
   function ensure() {
@@ -181,11 +182,13 @@ export function coastMotion(plate) {
     const old = trip,
       was = gust
     ;[gust, gv] = glide(gust, gv, Number(on('cat')), on('cat') ? 4.6 : 4, dt)
+    const moving = breeze.active
     trip = advanceRail(trip, on('train'), dt)
+    if (moving || old !== trip) breeze.step(trip, dt)
     phase = (phase + (dt * tau) / WIND_PERIOD) % tau
     for (const layer of layers) {
       if (gust || was || layer.fresh) layer.pet(phase, gust)
-      if (old !== trip || layer.fresh) layer.ride(trip)
+      if (old !== trip || moving || layer.fresh) layer.ride(trip, breeze)
       layer.mark()
     }
   }
@@ -194,6 +197,7 @@ export function coastMotion(plate) {
     for (const id of timers.values()) clearTimeout(id)
     timers.clear()
     trip = gust = gv = 0
+    breeze.reset()
     for (const layer of layers) {
       layer.pet(0, 0)
       layer.ride(0)
@@ -206,7 +210,7 @@ export function coastMotion(plate) {
     stop,
     ensure,
     get active() {
-      return !!(gust || on('cat') || trip !== Number(on('train')))
+      return !!(gust || breeze.active || on('cat') || trip !== Number(on('train')))
     },
     destroy() {
       stop()

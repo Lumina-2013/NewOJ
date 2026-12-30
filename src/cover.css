@@ -154,18 +154,7 @@
   text-wrap: balance;
 }
 .night .cover-text h1 b {
-  color: #ff915f;
-}
-.landscape .go {
-  background: #fa5c21;
-  box-shadow:
-    0 5px 15px #c651202a,
-    inset 0 1px 0 #ffffff36;
-  border-radius: 12px;
-  min-height: 45px;
-}
-.landscape .go:hover:not(:disabled) {
-  box-shadow: 0 8px 20px #c5421b40;
+  color: #74f0fb;
 }
 .landscape .go:active:not(:disabled) {
   transform: translateY(0) scale(0.98);
@@ -325,7 +314,7 @@
 }
 .hub .sky-mode button[aria-pressed='true'],
 .hub .sky-mode button[aria-pressed='true']:hover {
-  color: #ed6220;
+  color: #097cc0;
 }
 .hub .night .sky-mode button[aria-pressed='true'],
 .hub .night .sky-mode button[aria-pressed='true']:hover {

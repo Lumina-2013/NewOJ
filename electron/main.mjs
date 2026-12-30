@@ -19,7 +19,7 @@ import {
 import { randomBytes } from 'node:crypto'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { checkUpdate, verifyReady, routes, modes, customBase } from './update.mjs'
@@ -44,6 +44,7 @@ const ACTIONS = new Set([
   'logout',
   'profile',
   'contests',
+  'bank',
   'questions',
   'progress',
   'rankings',
@@ -119,6 +120,7 @@ function boot() {
   let quitting = false
   let scriptStore = []
   let scriptsPath = ''
+  let scriptStoreError = ''
   const scriptRuntimes = new Map()
   let userscriptValues = {}
   let userscriptValuesPath = ''
@@ -573,15 +575,15 @@ function boot() {
 
   function overlayColors(dark) {
     return {
-      color: dark ? '#1b1e24' : '#ffffff',
-      symbolColor: dark ? '#f3f3f4' : '#20232b',
+      color: '#00000000',
+      symbolColor: dark ? '#e8f5ff' : '#1b384e',
       height: 58,
     }
   }
 
   function applyTheme(dark) {
     if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.setBackgroundColor(dark ? '#101216' : '#f4f5f7')
+    mainWindow.setBackgroundColor(dark ? '#091623' : '#edf5fb')
     if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
       try {
         mainWindow.setTitleBarOverlay(overlayColors(dark))
@@ -797,7 +799,7 @@ function boot() {
       minHeight: 620,
       show: false,
       title: 'NewOJ',
-      backgroundColor: dark ? '#101216' : '#f4f5f7',
+      backgroundColor: dark ? '#091623' : '#edf5fb',
       icon: windowIcon,
       autoHideMenuBar: true,
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
@@ -1055,18 +1057,39 @@ function boot() {
     scriptsPath = join(app.getPath('userData'), 'scripts.json')
     try {
       const data = JSON.parse(readFileSync(scriptsPath, 'utf8'))
-      const list = Array.isArray(data?.scripts) ? data.scripts : []
-      scriptStore = list.map(normalizeScript).filter(Boolean).slice(0, 30)
-    } catch {
+      const list = data?.scripts
+      if (!Array.isArray(list) || list.length > 30) throw Error('Invalid script list')
+      const normalized = list.map(normalizeScript)
+      if (
+        normalized.some((entry, i) => !entry || entry.code !== list[i].code) ||
+        new Set(normalized.map((entry) => entry.id)).size !== normalized.length
+      )
+        throw Error('Invalid script entry')
+      scriptStore = normalized
+    } catch (e) {
       scriptStore = []
+      if (e.code !== 'ENOENT')
+        scriptStoreError = '无法读取全局脚本，已暂停运行并保留原文件。请检查 scripts.json 后重启。'
     }
   }
 
-  function saveScripts() {
+  // Commit to disk before changing a running script. A failed save must leave
+  // the previous file, process and the switch shown in Preferences in sync.
+  function commitScripts(next) {
+    if (scriptStoreError) return { ok: false, error: scriptStoreError }
+    const temp = scriptsPath + '.' + randomBytes(6).toString('hex') + '.tmp'
     try {
       mkdirSync(app.getPath('userData'), { recursive: true })
-      writeFileSync(scriptsPath, JSON.stringify({ version: 1, scripts: scriptStore }, null, 2))
-    } catch {}
+      writeFileSync(temp, JSON.stringify({ version: 1, scripts: next }, null, 2), { flag: 'wx', flush: true })
+      renameSync(temp, scriptsPath)
+      scriptStore = next
+      return null
+    } catch {
+      try {
+        unlinkSync(temp)
+      } catch {}
+      return { ok: false, error: '脚本保存失败，请检查磁盘空间和目录权限。原脚本未更改。' }
+    }
   }
 
   function scriptFile(id, kind, code = '') {
@@ -1083,10 +1106,20 @@ function boot() {
         windowsHide: true,
         stdio: 'ignore',
       })
-      killer.on('error', () => {
+      const fallback = () => {
+        if (child.exitCode !== null || child.signalCode || child.killed) return
         try {
           child.kill()
         } catch {}
+      }
+      // Taskkill can stall on busy systems. The fallback uses the original
+      // process handle only, and is cancelled as soon as that child exits.
+      const timer = setTimeout(fallback, 2200)
+      timer.unref?.()
+      child.once('exit', () => clearTimeout(timer))
+      killer.once('error', fallback)
+      killer.once('exit', (code) => {
+        if (code !== 0) fallback()
       })
       return
     }
@@ -1155,7 +1188,7 @@ function boot() {
       'var bridge=window.__newojUserScript;if(!bridge)return;' +
       'window.unsafeWindow=window;' +
       'window.GM_info=' +
-      JSON.stringify({ scriptHandler: 'NewOJ', version: '1.3.4', script: { name: script.name } }) +
+      JSON.stringify({ scriptHandler: 'NewOJ', version: app.getVersion(), script: { name: script.name } }) +
       ';' +
       'window.GM_getValue=function(k,d){return bridge.gmGetValue(String(k),d);};' +
       'window.GM_setValue=function(k,v){bridge.gmSetValue(String(k),v);};' +
@@ -1271,18 +1304,12 @@ function boot() {
             }
           })
           .catch((error) => {
+            if (rt.stopRequested || scriptRuntimes.get(script.id) !== rt) return
             const message = String(error?.message || error)
             logLine(rt, '脚本执行出错：' + message)
-            if (!injected) {
-              injected = true
-              counted = true
-              ok++
-              if (rt.state === 'starting' || rt.state === 'restarting') {
-                rt.state = 'running'
-                rt.started = Date.now()
-              }
-              rt.error = '脚本执行出错：' + message.slice(0, 120)
-            }
+            counted = true
+            rt.state = 'error'
+            rt.error = '脚本执行出错：' + message.slice(0, 120)
           })
       })
       win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
@@ -1381,7 +1408,8 @@ function boot() {
     try {
       child = spawn(program.command, program.args(file), {
         cwd: app.getPath('home'),
-        env: program.env,
+        env: program.batchFile ? { ...program.env, NEWOJ_BATCH_FILE: file } : program.env,
+        windowsVerbatimArguments: !!program.batchFile,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -1436,7 +1464,9 @@ function boot() {
     child.on('error', (error) => {
       settle(scriptErrorHint(script.kind, program.command, error), null, null)
     })
-    child.on('close', (code, signal) => settle('', code, signal))
+    // Inherited output pipes can remain open after a process exits.
+    child.once('exit', (code, signal) => settle('', code, signal))
+    child.once('close', (code, signal) => settle('', code, signal))
   }
 
   function stopScriptProcess(id) {
@@ -1513,6 +1543,7 @@ function boot() {
   }
 
   function listScripts() {
+    if (scriptStoreError) return { ok: false, scripts: [], error: scriptStoreError }
     return {
       ok: true,
       scripts: scriptStore.map((script) => ({
@@ -1549,25 +1580,19 @@ function boot() {
     const existing = typeof id === 'string' ? scriptStore.find((x) => x.id === id) : null
     if (id && !existing) return { ok: false, error: '脚本不存在。' }
     if (!existing && scriptStore.length >= 30) return { ok: false, error: '最多保存 30 个全局脚本。' }
-    let script
-    if (existing) {
-      existing.name = cleanName
-      existing.kind = kind
-      existing.code = code
-      if (typeof enabled === 'boolean') existing.enabled = enabled
-      script = existing
-    } else {
-      script = {
-        id: randomBytes(6).toString('hex'),
-        name: cleanName,
-        kind,
-        code,
-        enabled: enabled !== false,
-        created: Date.now(),
-      }
-      scriptStore.push(script)
+    const script = {
+      id: existing?.id || randomBytes(6).toString('hex'),
+      name: cleanName,
+      kind,
+      code,
+      enabled: typeof enabled === 'boolean' ? enabled : (existing?.enabled ?? false),
+      created: existing?.created ?? Date.now(),
     }
-    saveScripts()
+    const next = existing
+      ? scriptStore.map((item) => (item === existing ? script : item))
+      : [...scriptStore, script]
+    const failure = commitScripts(next)
+    if (failure) return failure
     refreshScriptProcess(script)
     return { ok: true, id: script.id }
   }
@@ -1577,9 +1602,10 @@ function boot() {
     if (!script) return { ok: false, error: '脚本不存在。' }
     const value = !!enabled
     if (script.enabled === value) return { ok: true }
-    script.enabled = value
-    saveScripts()
-    if (value) refreshScriptProcess(script)
+    const updated = { ...script, enabled: value }
+    const failure = commitScripts(scriptStore.map((item) => (item === script ? updated : item)))
+    if (failure) return failure
+    if (value) refreshScriptProcess(updated)
     else stopScriptProcess(id)
     return { ok: true }
   }
@@ -1587,8 +1613,9 @@ function boot() {
   function deleteScript(id) {
     const index = scriptStore.findIndex((x) => x.id === id)
     if (index === -1) return { ok: false, error: '脚本不存在。' }
-    const [removed] = scriptStore.splice(index, 1)
-    saveScripts()
+    const removed = scriptStore[index]
+    const failure = commitScripts(scriptStore.filter((item) => item.id !== id))
+    if (failure) return failure
     const rt = scriptRuntimes.get(id)
     if (rt) {
       detachScriptChild(rt)

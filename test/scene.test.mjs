@@ -1,3 +1,6 @@
+import { trainBreeze, advanceRail } from '../src/coastPhysics.js'
+import { waveAt } from '../src/water.js'
+import { wind } from '../src/wind.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { framing, balloonSize, flightBounds, skyLevel, spring, isWater } from '../src/sceneGeometry.js'
@@ -71,4 +74,62 @@ test('落点按插图坐标分辨天空、水面与山谷', () => {
   assert.equal(isWater(0.45, 0.37, false), false)
   assert.equal(isWater(0.58, 0.78, true), true)
   assert.equal(isWater(0.7, 0.73, true), false)
+})
+
+test('发车和回程分别带动近远树梢，离开后回到原姿态', () => {
+  for (const hz of [24, 60, 144]) {
+    let q = 0,
+      near = 0,
+      far = 0
+    const breeze = trainBreeze()
+    for (let i = 0; i < hz * 9; i++) {
+      q = advanceRail(q, i < 2.3 * hz, 1 / hz)
+      breeze.step(q, 1 / hz)
+      if (i < 2.3 * hz) assert.equal(breeze.far, 0)
+      near = Math.max(near, Math.abs(breeze.near))
+      far = Math.max(far, Math.abs(breeze.far))
+    }
+    assert.ok(near > 0.04 && near < 0.066)
+    assert.ok(far > 0.03 && far < 0.055)
+    assert.equal(breeze.active, false)
+    assert.equal(q, 0)
+  }
+})
+test('海面和湖面连续流动，远处波峰慢于前景，轮回边界消隐', () => {
+  const row = { seed: 0.5, offset: 0.2, depth: 0.4 }
+  for (const mountain of [false, true]) {
+    const before = waveAt(row, 0, mountain)
+    const after = waveAt(row, 1, mountain)
+    assert.equal(after.x < before.x, mountain)
+    const far = waveAt({ ...row, depth: 0.1 }, 1, mountain)
+    const near = waveAt({ ...row, depth: 0.9 }, 1, mountain)
+    assert.ok(Math.abs(far.x - before.x) < Math.abs(near.x - before.x))
+    assert.equal(waveAt({ ...row, offset: 0 }, 0, mountain).fade, 0)
+  }
+})
+test('鼠标轨迹只绘制一条短线，停下或清除时不再占用动画帧', () => {
+  let strokes = 0
+  const ctx = new Proxy(
+    {
+      createLinearGradient: () => ({ addColorStop() {} }),
+      fill() {
+        strokes++
+      },
+    },
+    { get: (obj, k) => obj[k] || (() => {}) }
+  )
+  const fx = wind(ctx, false)
+  for (let i = 0; i < 100; i++) {
+    const n = strokes
+    fx.follow(10 + i * 3, 35 + 10 * Math.cos(i / 10))
+    fx.draw(1 / 60, false)
+    assert.ok(strokes - n <= 2)
+  }
+  assert.ok(strokes > 50)
+  fx.release()
+  for (let i = 0; i < 25; i++) fx.draw(1 / 60, false)
+  assert.equal(fx.active, false)
+  fx.follow(0, 0)
+  fx.clear()
+  assert.equal(fx.active, false)
 })

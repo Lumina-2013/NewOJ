@@ -7,4 +7,5 @@ import App from './App.vue'
 import './studio.css'
 import './workspace.css'
 import './cover.css'
+import './ocean.css'
 createApp(App).mount('#app')

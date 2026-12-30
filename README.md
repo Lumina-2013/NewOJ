@@ -1,8 +1,16 @@
 # NewOJ
 
-[打开 NewOJ](https://lumina-2013.github.io/NewOJ/) · [直接试用编辑器](https://lumina-2013.github.io/NewOJ/#/work/demo/0)
+[打开 NewOJ](https://lumina-2013.github.io/NewOJ/) · [题库](https://lumina-2013.github.io/NewOJ/#/bank) · [本地调试](https://lumina-2013.github.io/NewOJ/#/work/local/0) · [Windows 安装包](https://github.com/Lumina-2013/NewOJ/releases/latest)
 
-面向 LBOJ 比赛作业的分屏工作台。静态站点自带示例练习、Markdown、CodeMirror、Clang 编译器和格式化工具。登录、学校作业和评测需要连接服务。
+面向 LBOJ 题库与比赛作业的分屏工作台。静态站点自带示例练习、Markdown、CodeMirror、Clang 编译器和格式化工具。登录、学校作业和评测需要连接服务。
+
+## 题库和练习
+
+- 输入题号（如 `1000` 或 `P1000`）按回车直接进入题目。也可以输入题名、按类型搜索或点击原站分类标签，再按通过率和作答状态缩小范围。
+- 默认按原站分页，每页最多 50 题。点击「跨页筛选」会依次读取匹配的列表页，可暂停、继续或返回单页浏览。切走页面会停止继续请求。进度显示已覆盖的页数。列表只在当前账号会话中缓存。
+- 通过率按学校返回的数据展示，无提交时显示横线。没有类型的题目不会推测分类。题库和比赛使用各自的提交目标、历史与草稿。
+- 主页显示当前学校作业中可确认的待做题或重试题。本地调试无需登录，可直接测试 C 和 C++，草稿与学校题分开保存。
+- 从旧版升级的网页用户，请同步更新本机连接服务并重启。桌面版自带服务。
 
 桌面 IDE 默认左右等宽。拖动中间分隔线调整宽度，双击恢复默认比例。聚焦分隔线后也可用左右方向键调整，按回车恢复默认比例。
 
@@ -12,23 +20,34 @@
 
 作者：周图南。
 
-`release/NewOJ-Setup-1.3.4-x64.exe` 是可直接分发的 Windows 桌面安装包（约 142 MB），不需要安装 Node.js 或浏览器。双击按向导安装，默认装入当前用户目录，无需管理员权限，会创建桌面和开始菜单快捷方式。安装包未使用 Windows Authenticode 签名，请核对发布来源和 SHA-256。
+`release/NewOJ-Setup-1.4.0-x64.exe` 是可直接分发的 Windows 桌面安装包（约 142 MB），不需要安装 Node.js 或浏览器。双击按向导安装，默认装入当前用户目录，无需管理员权限，会创建桌面和开始菜单快捷方式。安装包未使用 Windows Authenticode 签名，请核对发布来源和 SHA-256。
 
 桌面版内置界面、本地服务与 Clang WebAssembly 编译器，打开即用；登录 LBOJ、同步作业、提交和评测都走应用内置连接服务，不需要运行 `start.cmd` 或 `connect-pages.cmd`。它还提供：
 
 - 跟随应用浅色/深色模式的标题栏，记住窗口位置、大小、最大化和界面缩放；
-- 「文件 → 导入代码…」（Ctrl+O）、「导出代码…」（Ctrl+Shift+S），代码区底部有「导入代码」按钮，也支持把 `.cpp`/`.c` 文件拖进窗口（拖入时显示提示遮罩）；在首页导入会自动打开当前题目并替换草稿，支持 UTF-8 和 GBK 编码；
+- 「文件 → 导入代码…」（Ctrl+O）、「导出代码…」（Ctrl+Shift+S）。也可拖入 `.cpp` 或 `.c` 文件，支持 UTF-8 和 GBK。在首页导入会进入本地调试，不影响学校题目的草稿。编辑器中已有代码时会先询问是否替换，导入后可用 Ctrl+Z 撤销。
 - 「视图」菜单缩放、全屏（F11）、重新加载；原生右键复制/粘贴；外部链接用系统浏览器打开；
 - 评测完成且窗口不在前台时弹出 Windows 通知；关闭主窗口时最小化到系统托盘并继续在后台运行，点击托盘图标或再次启动 NewOJ 恢复窗口，右键托盘图标或「文件 → 退出」彻底退出；单实例运行，重复启动会激活已有窗口；
 - **自动登录**（在「设置 → 桌面与更新 → 登录与启动」中开关，默认开启）：登录成功后使用 Windows 系统加密（Electron safeStorage）保存账号和密码，仅保存在本机 `%APPDATA%\NewOJ\credentials.bin`，不写入浏览器存储；下次启动自动重新登录。退出登录或关闭自动登录会清除保存的凭据。
-- **全局脚本**（「设置 → 全局脚本」，仅桌面窗口模式可用）：面向长期后台运行的脚本，类似篡改猴的常驻脚本。支持 PowerShell、Node.js（支持导入 .js，兼容 require 与 import 写法）、批处理（cmd）和 Python；保存后立即在后台启动，之后每次打开 NewOJ 自动运行，无需手动管理，异常退出会自动重启。可在列表页点击「导入脚本」或直接把脚本文件拖入窗口导入，也可启用/停用、编辑、查看日志和删除。带 `// ==UserScript==` 头的篡改猴 / Tampermonkey 用户脚本会自动识别：保存后在后台隐藏的浏览器页面中按 `@match` 打开对应网站并注入运行，提供 `GM_getValue`、`GM_setValue`、`GM_registerMenuCommand`、`GM_openInTab`、`GM_notification`、`GM_setClipboard`、`GM_addStyle`、`GM_log`、`GM_xmlhttpRequest` 等接口，存储值保存在本机。脚本在独立进程中以当前 Windows 用户权限全局运行，可读写任意文件、访问网络并启动其他程序，权限较大，请只添加可信脚本。工作目录为用户主目录；Node.js 使用内置运行时，Python 需本机已安装并加入 PATH；脚本保存在 `%APPDATA%\NewOJ\scripts.json`。
+- **全局脚本**仅在桌面窗口的「设置 → 全局脚本」中管理。可新建、导入、拖入、编辑、查看日志和删除。新建或导入时默认只保存，勾选「随应用启动」再保存，或在列表中启用，脚本会立即运行，此后随应用启动。现有启用状态保留。
+- 原生脚本拥有当前 Windows 账号的权限，可读写文件、访问网络和启动程序。请只启用可信代码。支持 PowerShell、批处理、内置 Node.js 和已加入 PATH 的 Python。常驻脚本退出后会自动重试。带有 `// ==UserScript==` 的用户脚本使用后台页面，支持常用的 GM 存储、日志等接口。脚本保存在 `%APPDATA%\NewOJ\scripts.json`。
 - **浏览器模式**（在设置中开启，默认关闭）：像原版一样启动本地服务 `http://127.0.0.1:4317/` 并用浏览器打开，同时只驻留系统托盘。开启后会注册开机自启动（带 `--autostart` 参数静默启动托盘服务，不弹窗）；右键托盘图标可以在「桌面窗口模式 / 浏览器模式」之间切换、打开浏览器、打开数据目录或退出；
 - 桌面版支持并行多源检查、下载续传、离线导入与签名验证。详见下方发布说明。
 - 草稿、收藏和设置保存在 `%APPDATA%\NewOJ`，可从设置或「文件 → 打开数据目录」打开。
 
+### 二次开发
+
+| 改动范围 | 入口及验证 |
+| --- | --- |
+| 调整海蓝玻璃配色和控件 | `src/ocean.css` 统一浅色和深色变量，`src/cover.css` 负责头图布局，`src/bank.css` 负责题库 |
+| 题库适配 | `bridge/bank.mjs` 解析学校列表，`src/problemBank.js` 管理筛选与缓存，`src/ProblemBank.vue` 管界面。用 `node --test test/bank.test.mjs` 验证 |
+| 动效 | `src/water.js` 包含海岸和湖面的水域轮廓，`src/wind.js` 绘制短轨迹。隐去页面或关闭界面动效会停止渲染 |
+| 格式化 | `src/format.js` 在 Worker 中调用 Clang，`src/compactCpp.js` 保留缩进及必要的词元间距。用 `node --test test/format.test.mjs` 验证 |
+| 桌面脚本 | 在 Windows 构建前端后运行 `npm.cmd run desktop:check-scripts`。该检查使用隔离目录和临时测试脚本，通过 `SMOKE_PYTHON=1` 可加入 Python 测试 |
+
 ### 界面维护
 
-- 登录页位于 `src/LoginPanel.vue`。开发者密码仅在本机校验。Max 是本次会话的界面标识，不授予学校或系统权限。登录请求在 `src/session.js` 中仅提取学校账号和密码。不要将真实密码放入源码、测试或更新说明。
+- 登录页位于 `src/LoginPanel.vue`。开发者密码仅在本机校验。Max 只记住当前设备、当前账号的开关，不授予学校或系统权限。在个人数据面板可关闭。切换设备或清空本机存储后需重新开启。登录请求在 `src/session.js` 中仅提取学校账号和密码。不要将真实密码放入源码、测试或更新说明。
 - `src/coastPhysics.js` 管运动轨迹，`src/coastScarf.js` 管围巾形状和色块，`src/coastRail.js` 管列车与前景遮挡。图层共用 `src/coastArt.js` 的插画坐标。调整轨道尺寸时同步修改 `Cover.vue` 和 `cover.css` 的画布边界。
 - 运行 `npm run build` 后可用 `npm run desktop:check-ui` 离线检查登录和列车遮挡。打包发布流程已包含这项检查。
 
@@ -51,7 +70,7 @@ npm.cmd run desktop:dist
 
 发布者使用当前 Windows 用户下的 PowerShell 7。在 package.json 和 package-lock.json 提升版本后，运行 `npm.cmd run desktop:prepare` 测试、打包、签名并核对桌面端。首次发布使用的私钥由此 Windows 账户的 DPAPI 保护，保存在本机 %LOCALAPPDATA%\\NewOJ-Publisher。请保留原账户和发布环境，勿将私钥复制到项目，勿重新生成。客户端只内置公钥。更新清单签名与 Windows 安装包 Authenticode 签名互相独立。
 
-在 [GitHub Releases](https://github.com/Lumina-2013/NewOJ/releases) 创建 v版本号，以稳定版发布安装包、.exe.blockmap、.exe.sha256、latest.yml 和 newoj.json。后两项分别供旧客户端和新客户端使用。已登录仓库所有者的 GitHub CLI 可用 `npm.cmd run desktop:release` 一次完成准备和发布，已准备好的同一包用 `node scripts/publish-update.mjs`。每次发布前核实目标仓库与版本，避免覆盖既有版本。
+在 [GitHub Releases](https://github.com/Lumina-2013/NewOJ/releases) 创建 v版本号，以稳定版发布安装包、.exe.blockmap、.exe.sha256、latest.yml 和 newoj.json。后两项分别供旧客户端和新客户端使用。已登录仓库所有者的 GitHub CLI 可用 `npm.cmd run desktop:release` 一次完成准备和发布，已准备好的同一包用 `node scripts/publish-update.mjs`。可通过 `NEWOJ_RELEASE_TITLE` 和 `NEWOJ_RELEASE_NOTES` 指定标题与说明，`NEWOJ_RELEASE_TARGET` 可固定已通过 Pages 构建的提交。每次发布前核实目标仓库与版本，避免覆盖既有版本。
 
 独立镜像可用任意可访问的 HTTPS 静态目录。先上传上述版本化文件，最后替换两个清单，清单建议禁用长时间缓存。在设置选择自建源并保存目录 URL，切回自动择优时仍会并行检查该源。旧版收不到更新时请手动升级至当前稳定版。
 
@@ -77,8 +96,8 @@ npm.cmd start
 
 题目列表会同步本人在该场比赛中的评测状态。已通过的题目会保留绿色对勾。学校只返回近期记录时，「暂无记录」表示本页未查到该题的提交。运行面板能识别题面中分开书写的样例，也能识别同一代码块里带有「输入：」「输出：」的成组数据。
 
-- 首页显示作业、收藏和最近练习。练习日历按本机编辑或运行代码的日期记录。点击左上角的 NewOJ 回到首页。示例第一题带有可运行的 C++ 程序。
-- Shift + Alt + F 格式化代码，Ctrl + Z 撤销。浏览器编译报错后，可点击定位按钮跳到报错行。
+- 首页显示作业、题号直达、本地调试和本机最近练习。点击左上角的 NewOJ 回到首页。示例第一题带有可运行的 C++ 程序。
+- Shift + Alt + F 按紧凑风格格式化代码，如 `for(int i=1;i<=n;i++)`。按 Ctrl + Z 撤销。浏览器编译报错后，可点击定位按钮跳到报错行。
 - 点击右上角头像登录。比赛作业目录按页同步。选择作业后，题单一次列出，题面逐个预读。点击题目可优先加载它。私有、未开放或需要额外口令的作业仍受原站权限限制。页面刷新后重新读取，最近使用的题面只在内存缓存。
 - 拖动中线调整宽度，双击恢复。拖动测试区顶边调整高度。小屏用「题目」「写代码」切换。右侧可选择语言、全屏专注、调整字号、字体、缩进和换行。
 - 编辑器设置中的「智能代码补全」可随时关闭，选择保存在当前浏览器。开启时会根据 C 或 C++、当前作用域、简单结构体和常见容器提供建议，支持头文件、函数调用和循环模板。补全在本地分析语法，复杂模板、别名和自动推导的类型可能识别不全。Ctrl + 空格手动触发补全，Tab 接受建议。Ctrl + F 查找。Ctrl + Enter 运行当前样例。点 + 添加自定义输入，可填预期输出。本地比较忽略首尾空白及行尾空白，不含特殊评测器。

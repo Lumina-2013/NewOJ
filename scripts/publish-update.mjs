@@ -9,6 +9,8 @@ const repo = 'Lumina-2013/NewOJ'
 const release = resolve(root, 'release')
 const { version } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
 const tag = 'v' + version
+const title = process.env.NEWOJ_RELEASE_TITLE?.trim() || 'NewOJ ' + version
+const target = process.env.NEWOJ_RELEASE_TARGET?.trim() || 'main'
 const m = authenticate(await readFile(resolve(release, 'newoj.json'), 'utf8'))
 if (m.version !== version || !(await matches(resolve(release, m.file), m)))
   throw Error('请重新打包并签署清单')
@@ -65,9 +67,9 @@ gh(
   '--repo',
   repo,
   '--target',
-  'main',
+  target,
   '--title',
-  'NewOJ ' + version,
+  title,
   '--notes',
   notes,
   '--draft'

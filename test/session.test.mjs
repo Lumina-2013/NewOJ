@@ -20,7 +20,7 @@ async function fixture() {
       const localStorage=sessionStorage
       const location={hash:'#/'}
       const document={title:'',createElement:()=>({})}
-      const window={newojDesktop:{api:(...args)=>backend(...args)}}
+      const window={newojDesktop:{api:(...args)=>backend(...args),loginWithSaved:()=>backend('saved','{}')}}
       let backend
       export function connect(adapter){backend=adapter;return store}
     `,
@@ -51,20 +51,34 @@ test('开发者选项空值、错值和超长输入不会开启 Max', async () =
     assert.equal(await verifyMaxPassword(value), false)
 })
 
-test('Max 仅在本次学校登录成功后开启，学校请求只包含学号与密码', async () => {
+test('Max 按账号记忆，手动及自动登录均恢复，学校请求只包含学号与密码', async () => {
   const { session, store, calls, reply } = await fixture()
   const fields = { user: ' student ', password: 'test-school', developer: 'test-private' }
   const ok = { ok: true, status: 200, data: { token: 'test-token', user: 'student', items: [], pages: 1 } }
   reply({ ok: false, status: 400, data: { error: '登录失败' } })
   await session.login(fields, true)
   assert.equal(session.maxMode.value, false)
+  assert.equal(store.has('newoj-max-student'), false)
   reply(ok)
   await session.login(fields, true)
   assert.equal(session.maxMode.value, true)
-  assert.deepEqual([...store.keys()].sort(), ['newoj-token', 'newoj-user'])
+  assert.deepEqual([...store.keys()].sort(), ['newoj-max-student', 'newoj-token', 'newoj-user'])
+  assert.equal(store.get('newoj-max-student'), 'true')
   for (const { body } of calls) assert.deepEqual(body, { user: 'student', password: 'test-school' })
   await session.logout()
   assert.equal(session.maxMode.value, false)
+  reply({ ...ok, data: { ...ok.data, user: 'another' } })
+  await session.login({ ...fields, user: 'another' })
+  assert.equal(session.maxMode.value, false)
+  await session.logout()
+  reply(ok)
+  await session.restore()
+  assert.equal(session.maxMode.value, true)
+  await session.logout()
+  await session.login(fields)
+  assert.equal(session.maxMode.value, true)
+  session.forgetMax()
+  await session.logout()
   await session.login(fields)
   assert.equal(session.maxMode.value, false)
   await session.logout()

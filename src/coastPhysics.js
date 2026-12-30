@@ -33,6 +33,50 @@ export function railPosition(q) {
   return { x, y: 321 + distance * (q < 0 ? 2.7 : -1.8), scale }
 }
 
+// The train creates two short pressure pulses as its nose and final coach
+// pass a grove. A damped spring keeps the leaves moving after the train hides.
+// Keep both banks independent across the invisible +1 -> -1 hand-off.
+export function trainBreeze() {
+  const grove = { angle: 0, velocity: 0 }
+  const cypress = { angle: 0, velocity: 0 }
+  function spring(tree, force, frequency, dt) {
+    const stiffness = frequency * frequency
+    const count = Math.max(1, Math.ceil(dt * 120))
+    const step = dt / count
+    for (let i = 0; i < count; i++) {
+      tree.velocity += ((force - tree.angle) * stiffness - 0.78 * frequency * tree.velocity) * step
+      tree.angle += tree.velocity * step
+    }
+    if (!force && Math.abs(tree.angle) < 0.00012 && Math.abs(tree.velocity) < 0.002)
+      tree.angle = tree.velocity = 0
+  }
+  function pressure(x, tail, spot) {
+    const pulse = (distance) => Math.exp(-((distance / 37) ** 2))
+    return pulse(x - spot) - 0.36 * pulse(x - spot - 53) + 0.64 * pulse(tail - spot)
+  }
+  return {
+    step(q, dt) {
+      const { x, scale } = railPosition(q)
+      const tail = x - 191 * scale
+      const speed = Math.min(1, Math.abs(q) * 3.4)
+      spring(grove, q > 0 && q < 1 ? pressure(x, tail, 478) * speed * 0.057 : 0, 9, dt)
+      spring(cypress, q < 0 ? pressure(x, tail, 129) * speed * 0.048 : 0, 10.5, dt)
+    },
+    get near() {
+      return grove.angle
+    },
+    get far() {
+      return cypress.angle
+    },
+    get active() {
+      return !!(grove.angle || cypress.angle || grove.velocity || cypress.velocity)
+    },
+    reset() {
+      grove.angle = grove.velocity = cypress.angle = cypress.velocity = 0
+    },
+  }
+}
+
 export const WIND_PERIOD = 7.8
 const tau = Math.PI * 2
 const smooth = (x) => x * x * (3 - 2 * x)

@@ -5,7 +5,11 @@ import {
   BookOpen,
   Bookmark,
   ArrowRight,
-  ChevronLeft,
+  LibraryBig,
+  SquareTerminal,
+  FolderOpen,
+  ArrowUpRight,
+  ListChecks,
   ChevronRight,
   Clock3,
   RefreshCw,
@@ -16,7 +20,8 @@ import {
   Pin,
   ListFilter,
 } from 'lucide-vue-next'
-import { letter, localDay } from './session'
+import { letter } from './session'
+import { parseId } from './problemBank'
 import { idOf, sampleRows, match, live, orderTasks } from './library'
 import Cover from './Cover.vue'
 import './home.css'
@@ -29,14 +34,15 @@ const props = defineProps([
   'syncing',
   'syncError',
   'recent',
-  'days',
+  'api',
+  'progress',
   'favorites',
   'stars',
   'loading',
   'motion',
   'pins',
 ])
-const emit = defineEmits(['resume', 'open', 'select', 'sync', 'favorite', 'back', 'pin'])
+const emit = defineEmits(['resume', 'open', 'select', 'sync', 'favorite', 'back', 'pin', 'solve', 'import'])
 const now = ref(new Date())
 let interval
 onMounted(() => {
@@ -53,24 +59,47 @@ const date = computed(
     ' · ' +
     now.value.toLocaleDateString('zh-CN', { weekday: 'long' })
 )
-const offset = ref(0)
-const month = computed(() => new Date(now.value.getFullYear(), now.value.getMonth() + offset.value, 1))
-const calendar = computed(() => {
-  const y = month.value.getFullYear(),
-    m = month.value.getMonth(),
-    start = (month.value.getDay() + 6) % 7
-  const count = new Date(y, m + 1, 0).getDate()
-  return Array.from({ length: Math.max(35, Math.ceil((start + count) / 7) * 7) }, (_, i) => {
-    const d = new Date(y, m, i + 1 - start)
-    return {
-      day: d.getDate(),
-      outside: d.getMonth() !== m,
-      today: localDay(d) === localDay(now.value),
-      practiced: props.days.includes(localDay(d)),
-    }
-  })
+const number = ref('')
+const validId = computed(() => parseId(number.value))
+function jump() {
+  if (validId.value) emit('solve', validId.value)
+  else if (!number.value.trim()) emit('open', 'bank')
+}
+
+// Suggest a task using school progress, including on a different computer.
+// Fetch one active assignment only. A failed or incomplete progress response
+// must not be presented as an unattempted problem.
+const activeTask = computed(() => orderTasks(props.items.filter(live), props.pins)[0])
+const suggestion = ref(null)
+const nextProblem = computed(() => {
+  const group = suggestion.value
+  if (!group || group.task.cid !== activeTask.value?.cid) return null
+  const state = (item) => props.progress[idOf(item)] || group.progress[item.pid]
+  const row =
+    group.rows.find((item) => state(item) === 'failed') || group.rows.find((item) => state(item) === 'none')
+  return row ? { ...row, task: group.task, retry: state(row) === 'failed' } : null
 })
-const total = computed(() => calendar.value.filter((d) => !d.outside && d.practiced).length)
+let version = 0
+watch(
+  [() => props.user, () => props.active, () => props.stars, () => props.syncing, activeTask],
+  async ([user, active, stars, syncing, task]) => {
+    const request = ++version
+    if (!user || syncing || !task) {
+      suggestion.value = null
+      return
+    }
+    if (!active || stars || suggestion.value?.task === task) return
+    try {
+      const rows = await props.api('questions', { cid: task.cid })
+      if (request !== version || !rows.length) return
+      const progress = await props.api('progress', { cid: task.cid })
+      if (request === version) suggestion.value = { task, rows, progress }
+    } catch {
+      if (request === version) suggestion.value = null
+    }
+  },
+  { immediate: true }
+)
 const query = ref(''),
   ongoing = ref(false),
   scroller = ref(),
@@ -78,7 +107,8 @@ const query = ref(''),
 const school = computed(() => !!props.user && !props.stars)
 const last = computed(() => props.recent[0])
 const rows = computed(() => {
-  if (props.stars) return props.favorites.filter((r) => match(r.title + ' ' + r.task.title, query.value))
+  if (props.stars)
+    return props.favorites.filter((r) => match(r.title + ' ' + r.task.title + ' ' + r.pid, query.value))
   if (!props.user) return sampleRows.filter((r) => match(r.title + ' ' + r.topic, query.value))
   return orderTasks(
     props.items.filter((r) => (!ongoing.value || live(r)) && match(r.title + ' ' + r.cid, query.value)),
@@ -92,6 +122,7 @@ function resetSearch() {
 }
 function begin() {
   if (last.value) emit('resume', last.value)
+  else if (school.value && nextProblem.value) emit('resume', nextProblem.value)
   else if (school.value) emit('open', 'assignments')
   else emit('resume', sampleRows[0])
 }
@@ -102,7 +133,7 @@ function random() {
 watch([() => props.stars, () => props.user], () => {
   query.value = ''
   ongoing.value = false
-  offset.value = 0
+  number.value = ''
   scroller.value?.scrollTo(0, 0)
 })
 defineExpose({
@@ -120,7 +151,8 @@ defineExpose({
         <h1>{{ greeting }}，{{ last ? '继续写题吧' : '来写题吧' }}<b>！</b></h1>
         <div class="actions">
           <button class="go" :disabled="loading" @click="begin">
-            {{ last ? '继续练习' : school ? '查看作业' : '开始练习' }}<ArrowRight />
+            {{ last ? '继续练习' : school ? (nextProblem ? '继续作业' : '查看作业') : '开始练习'
+            }}<ArrowRight />
           </button>
           <button v-if="last" class="sub-go truncate" @click="begin" :title="last.title">
             {{ last.title }}
@@ -224,12 +256,73 @@ defineExpose({
           </div>
         </section>
         <div class="rail">
-          <section class="paper">
+          <section class="paper launch-pad">
+            <div class="paper-head">
+              <h3><LibraryBig />题号直达</h3>
+              <div class="spacer"></div>
+              <button class="quiet" @click="emit('open', 'bank')">浏览题库<ChevronRight /></button>
+            </div>
+            <form class="find jump-form" @submit.prevent="jump">
+              <b>#</b
+              ><input
+                type="search"
+                inputmode="numeric"
+                v-model="number"
+                placeholder="输入 LBOJ 题号"
+                aria-label="输入 LBOJ 题号"
+                maxlength="14"
+                autocomplete="off"
+              />
+              <button
+                type="submit"
+                title="打开题目"
+                :disabled="loading || (!!number.trim() && !validId)"
+                aria-label="打开题目"
+              >
+                <ArrowRight />
+              </button>
+            </form>
+            <p v-if="number.trim() && !validId" class="jump-tip">请输入数字题号，例如 1000。</p>
+            <button class="tool-line" :disabled="loading" @click="emit('open', 'local')">
+              <SquareTerminal /><span>本地调试</span><small>C / C++</small><ArrowUpRight />
+            </button>
+          </section>
+          <section class="paper suggested" v-if="nextProblem && school">
+            <div class="paper-head">
+              <h3><ListChecks />{{ nextProblem.retry ? '再试一次' : '下一道作业' }}</h3>
+              <div class="spacer"></div>
+              <button class="quiet" @click="emit('select', nextProblem.task)">看题单<ChevronRight /></button>
+            </div>
+            <button class="resume-line" @click="emit('resume', nextProblem)" :disabled="loading">
+              <span class="line-name"
+                ><strong class="truncate">{{ nextProblem.title }}</strong>
+                <small class="truncate">{{ nextProblem.task.title }}</small></span
+              ><ArrowRight />
+            </button>
+          </section>
+          <button v-if="!recent.length" class="paper open-file" :disabled="loading" @click="emit('import')">
+            <span class="file-emblem"><FolderOpen /></span>
+            <span class="line-name"
+              ><strong>打开代码文件</strong><small>也可拖入 .cpp 或 .c 文件调试</small></span
+            >
+            <ArrowUpRight />
+          </button>
+          <section v-else class="paper recent-sheet">
             <div class="paper-head">
               <h3><Clock3 />最近练习</h3>
+              <span class="local-note">本机</span>
+              <button
+                class="icon"
+                title="在本地调试中打开文件"
+                aria-label="打开代码文件"
+                :disabled="loading"
+                @click="emit('import')"
+              >
+                <FolderOpen />
+              </button>
             </div>
             <button
-              v-for="r in recent.slice(0, 3)"
+              v-for="r in recent.slice(0, nextProblem ? 3 : 4)"
               class="resume-line"
               :key="idOf(r)"
               :disabled="loading"
@@ -240,38 +333,6 @@ defineExpose({
                 ><small class="truncate">{{ r.task.title }}</small></span
               ><ArrowRight />
             </button>
-            <template v-if="!recent.length">
-              <div class="side-hint">打开过的题目会保留在这里。</div>
-              <button class="shortcut" @click="emit('open', 'assignments')">
-                <BookOpen />浏览比赛作业<ArrowRight />
-              </button>
-            </template>
-          </section>
-          <section class="paper cal">
-            <div class="paper-head">
-              <h3><CalendarDays />练习日历</h3>
-              <div class="spacer"></div>
-              <button class="icon" title="上个月" @click="offset--"><ChevronLeft /></button>
-              <button class="month" title="回到本月" @click="offset = 0">
-                {{ month.getFullYear() }} 年 {{ month.getMonth() + 1 }} 月
-              </button>
-              <button class="icon" title="下个月" @click="offset++" :disabled="offset >= 0">
-                <ChevronRight />
-              </button>
-            </div>
-            <div class="day-grid">
-              <small v-for="d in '一二三四五六日'" :key="d">{{ d }}</small>
-              <span
-                v-for="(d, i) in calendar"
-                :key="i"
-                :class="{ outside: d.outside, today: d.today, practiced: d.practiced }"
-                :title="d.practiced ? '有练习记录' : ''"
-                >{{ d.day }}</span
-              >
-            </div>
-            <div class="cal-footer">
-              <span></span>{{ offset === 0 ? '本月' : '当月' }}已练习 <b>{{ total }}</b> 天
-            </div>
           </section>
         </div>
       </div>

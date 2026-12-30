@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import { demo, examples } from './examples'
+import { bankTask, bankStatus, byId, parseId } from './problemBank'
 import { summarize } from './progress'
 const prefix = 'newoj-'
 const desktop = typeof window !== 'undefined' && window.newojDesktop
@@ -13,7 +14,7 @@ export const bridge = remote
       ? location.origin
       : 'http://127.0.0.1:' + (needsBridge ? 4318 : 4317)
 if (remote && !bridge.startsWith('https://')) throw Error('请使用 HTTPS 连接服务')
-export const localDay = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
+const scratch = Object.freeze({ cid: 'local', pid: '0', title: '本地调试', sections: [], examples: [] })
 export function read(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(prefix + key)) ?? fallback
@@ -34,12 +35,10 @@ export function useSchool(notify) {
   const home = ref(true)
   const homeTab = ref('home')
   const recent = ref([])
-  const days = ref([])
   const favorites = ref([])
   const stored = (key) => key + '-' + (user.value || 'guest')
   function loadPersonal() {
     recent.value = read(stored('recent'), [])
-    days.value = read(stored('days'), [])
     favorites.value = read(stored('favorites'), [])
   }
   function favorite(record) {
@@ -47,13 +46,6 @@ export function useSchool(notify) {
     if (idx === -1) favorites.value.unshift(record)
     else favorites.value.splice(idx, 1)
     if (!write(stored('favorites'), favorites.value)) notify('收藏保存失败')
-  }
-  function practice() {
-    const today = localDay()
-    if (!days.value.includes(today)) {
-      days.value.push(today)
-      write(stored('days'), days.value)
-    }
   }
   function remember(task, problem) {
     const { cid, pid, title } = problem
@@ -63,7 +55,24 @@ export function useSchool(notify) {
   }
   const token = ref(sessionStorage.getItem('newoj-token') || '')
   const user = ref(sessionStorage.getItem('newoj-user') || '')
-  const maxMode = ref(false)
+  // Only a presentation flag is remembered. Never persist the developer password,
+  // pass it to IPC or use this flag to authorize an operation.
+  const maxKey = () => 'max-' + user.value.trim().toLowerCase()
+  const maxMode = ref(!!token.value && !!user.value && read(maxKey(), false) === true)
+  function forgetMax() {
+    if (!user.value) return
+    maxMode.value = false
+    if (!write(maxKey(), false)) notify('本机设置保存失败')
+  }
+  function enterAccount(result, enableMax = false) {
+    token.value = result.token
+    user.value = result.user
+    maxMode.value = enableMax || read(maxKey(), false) === true
+    if (enableMax && !write(maxKey(), true)) notify('Max 已开启，但未能保存到本机')
+    sessionStorage.setItem('newoj-token', result.token)
+    sessionStorage.setItem('newoj-user', result.user)
+    loadPersonal()
+  }
   const modal = ref(''),
     error = ref(''),
     loading = ref(false),
@@ -90,7 +99,7 @@ export function useSchool(notify) {
   let preloadId = 0
   function loadProblem(item) {
     const key = item.cid + '/' + item.pid
-    if (item.cid === 'demo') return Promise.resolve(item)
+    if (item.cid === 'demo' || item.cid === 'local') return Promise.resolve(item)
     if (cache.has(key)) return Promise.resolve(cache.get(key))
     if (pending.has(key)) return pending.get(key)
     const owner = token.value
@@ -132,11 +141,15 @@ export function useSchool(notify) {
   function mark(item, status) {
     const key = item.cid + '/' + item.pid
     if (progress.value[key] === 'ac') return
-    if (['offline', 'unknown'].includes(status) && ['pending', 'failed'].includes(progress.value[key])) return
+    if (
+      ['offline', 'unknown'].includes(status) &&
+      ['pending', 'failed', 'none'].includes(progress.value[key])
+    )
+      return
     progress.value[key] = status
   }
   async function refreshProgress(rows) {
-    if (!rows.length || rows[0].cid === 'demo' || !token.value) return
+    if (!rows.length || ['demo', 'bank'].includes(rows[0].cid) || !token.value) return
     const id = ++progressId
     const cid = rows[0].cid
     try {
@@ -167,7 +180,9 @@ export function useSchool(notify) {
   }
   let revision = 0,
     syncId = 0
+  let afterLogin = null
   function reset() {
+    afterLogin = null
     questionError.value = ''
     ++progressId
     progress.value = {}
@@ -271,7 +286,9 @@ export function useSchool(notify) {
     }
   }
   function open(name) {
-    if (name === 'assignments') return goHome('assignments')
+    if (name === 'local') return openLocal()
+    if (['assignments', 'bank', 'stars'].includes(name)) return goHome(name)
+    if (name !== 'login') afterLogin = null
     const keepTasks =
       home.value &&
       homeTab.value === 'assignments' &&
@@ -308,14 +325,11 @@ export function useSchool(notify) {
       // The login API receives exactly the two school fields, even if the UI adds more options.
       const result = await api('login', { user: account.trim(), password })
       if (!result?.token || !result.user) throw Error('未收到学校登录状态，请重试。')
-      token.value = result.token
-      user.value = result.user
-      maxMode.value = enableMax === true
-      sessionStorage.setItem('newoj-token', result.token)
-      sessionStorage.setItem('newoj-user', result.user)
-      loadPersonal()
-      goHome(homeTab.value === 'assignments' ? 'assignments' : 'home')
+      enterAccount(result, enableMax === true)
+      const redirect = afterLogin
+      goHome(homeTab.value)
       sync(result.refresh ? undefined : result)
+      if (redirect) await openBank(redirect)
     } catch (e) {
       error.value = e.message
     } finally {
@@ -351,6 +365,36 @@ export function useSchool(notify) {
     }
     return id === revision
   }
+  async function openLocal() {
+    if (loading.value) return
+    open('')
+    ++progressId
+    ++preloadId
+    selected.value = { cid: 'local', title: scratch.title }
+    questions.value = [scratch]
+    await change(0, true)
+  }
+  async function openBank(input, group = []) {
+    if (loading.value) return
+    const id = parseId(typeof input === 'object' ? input?.pid?.slice(2) : input)
+    if (!id) return notify('请输入有效的题号。')
+    if (!token.value) {
+      open('login')
+      afterLogin = id
+      return
+    }
+    // Keep only the visible slice for fast navigation. No preload or contest
+    // progress requests should be made when entering the public library.
+    const rows = group.filter((row) => row.cid === 'bank' && /^id[1-9]\d{0,11}$/.test(row.pid))
+    const index = rows.findIndex((row) => row.pid === 'id' + id)
+    open('')
+    ++progressId
+    ++preloadId
+    selected.value = bankTask
+    questions.value = index === -1 ? [byId(id)] : rows
+    for (const row of questions.value) mark(row, bankStatus(row.status, progress.value['bank/' + row.pid]))
+    await change(Math.max(index, 0), true)
+  }
   async function change(i, inModal = false) {
     if (loading.value) return
     const group = inModal ? questions.value : problems.value
@@ -367,12 +411,16 @@ export function useSchool(notify) {
       problems.value = group
       idx.value = i
       problem.value = { ...item, ...data, title: data.title || item.title }
+      if (task.cid === 'bank') {
+        group[i] = { ...item, title: problem.value.title }
+      }
+      document.title = problem.value.title + ' · NewOJ'
       modal.value = ''
-      remember(task, problem.value)
+      if (item.cid !== 'local') remember(task, problem.value)
       const route = '#/work/' + task.cid + '/' + item.pid
       if (location.hash !== route) window.history[home.value ? 'pushState' : 'replaceState'](null, '', route)
       home.value = false
-      if (item.cid !== 'demo')
+      if (!['demo', 'local'].includes(item.cid))
         sessionStorage.setItem('newoj-last', JSON.stringify([task, i, item.pid, user.value]))
       else sessionStorage.removeItem('newoj-last')
     } catch (e) {
@@ -388,13 +436,15 @@ export function useSchool(notify) {
     open('')
     const hash = tab === 'home' ? '#/' : '#/' + tab
     if (push && (location.hash || '#/') !== hash) window.history.pushState(null, '', hash)
+    ++preloadId
     homeTab.value = tab
     home.value = true
-    document.title = { home: '首页', assignments: '比赛作业', stars: '收藏' }[tab] + ' · NewOJ'
+    document.title = { home: '首页', assignments: '比赛作业', bank: '题库', stars: '收藏' }[tab] + ' · NewOJ'
   }
   async function resume(record) {
     if (loading.value) return
     if (!record) return choose(demo)
+    if (record.cid === 'bank') return openBank(record)
     if (record.cid !== 'demo' && !user.value) return open('login')
     if (assignment.value.cid === record.cid && problems.value.some((p) => p.pid === record.pid)) {
       return change(problems.value.findIndex((p) => p.pid === record.pid))
@@ -405,12 +455,14 @@ export function useSchool(notify) {
     else if (questions.value.length) notify('该题已不在作业中')
   }
   function route() {
+    if (location.hash === '#/work/local/0') return openLocal()
+    const publicId = location.hash.match(/^#\/work\/bank\/id([1-9]\d{0,11})$/)?.[1]
+    if (publicId) {
+      if (!token.value) goHome('bank', false)
+      return openBank(publicId)
+    }
     const match = location.hash.match(/^#\/work\/(demo|\d+)\/((?:id)?\d+)$/)
-    if (!match)
-      return goHome(
-        location.hash === '#/assignments' ? 'assignments' : location.hash === '#/stars' ? 'stars' : 'home',
-        false
-      )
+    if (!match) return goHome(location.hash.match(/^#\/(assignments|stars|bank)$/)?.[1] || 'home', false)
     const [, cid, pid] = match
     if (cid !== 'demo' && !token.value) {
       goHome()
@@ -428,11 +480,8 @@ export function useSchool(notify) {
     try {
       const res = await desktop.loginWithSaved()
       if (!res?.ok || !res.data?.token || !res.data?.user) return null
-      token.value = res.data.token
-      user.value = res.data.user
-      sessionStorage.setItem('newoj-token', res.data.token)
-      sessionStorage.setItem('newoj-user', res.data.user)
-      loadPersonal()
+      if (token.value || authBusy.value || modal.value === 'login') return null
+      enterAccount(res.data)
       return res.data
     } catch {
       return null
@@ -449,18 +498,18 @@ export function useSchool(notify) {
     home,
     homeTab,
     goHome,
+    openBank,
     resume,
     route,
     recent,
     favorites,
     favorite,
-    practice,
     progress,
     mark,
-    days,
     api,
     user,
     maxMode,
+    forgetMax,
     modal,
     error,
     loading,

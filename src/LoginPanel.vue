@@ -206,7 +206,7 @@ async function submit() {
               @keydown.enter.prevent="!$event.isComposing && form.requestSubmit()"
             />
           </div>
-          <div id="local-only">仅在本机验证，登录后为本次会话开启 Max 模式。</div>
+          <div id="local-only">仅在本机验证。此账号开启 Max 后，下次登录可留空。</div>
         </template>
       </div>
       <div class="login-error" v-if="problem" role="alert"><CircleAlert />{{ problem }}</div>

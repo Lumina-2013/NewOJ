@@ -68,9 +68,17 @@ test('解释器使用当前账户环境并可运行 Node 脚本', () => {
   assert.equal(ps.env.ELECTRON_RUN_AS_NODE, undefined)
   const batch = interpreterFor('batch', { execPath: process.execPath, env, platform: 'win32' })
   assert.equal(batch.command, 'cmd.exe')
-  assert.deepEqual(batch.args('C:\\tmp\\a.cmd'), ['/d', '/s', '/c', 'C:\\tmp\\a.cmd'])
+  assert.equal(batch.batchFile, true)
+  assert.deepEqual(batch.args('C:\\tmp folder\\a.cmd'), [
+    '/d',
+    '/v:off',
+    '/s',
+    '/c',
+    '""%NEWOJ_BATCH_FILE%""',
+  ])
   const py = interpreterFor('python', { execPath: process.execPath, env, platform: 'win32' })
   assert.equal(py.command, 'python')
+  assert.equal(py.env.PYTHONUNBUFFERED, '1')
   assert.throws(() => interpreterFor('ruby', { execPath: process.execPath, env, platform: 'win32' }))
 
   const dir = mkdtempSync(join(tmpdir(), 'newoj-script-'))

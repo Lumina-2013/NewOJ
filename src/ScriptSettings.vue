@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import {
   Plus,
   Pencil,
@@ -31,13 +31,14 @@ const kinds = [
     label: 'Node.js',
     ext: '.js',
     sample:
-      "// 长期在后台运行：每 30 秒输出一次心跳\nconsole.log('脚本已启动，主目录：' + process.env.USERPROFILE)\nsetInterval(() => console.log('心跳', new Date().toLocaleTimeString()), 30000)",
+      "// 长期在后台运行：每 30 秒输出一次心跳\nconsole.log('脚本已启动')\nsetInterval(() => console.log('心跳', new Date().toLocaleTimeString()), 30000)",
   },
   {
     value: 'batch',
     label: '批处理',
     ext: '.cmd',
-    sample: '@echo off\r\n:loop\r\necho 心跳 %TIME%\r\ntimeout /t 30 /nobreak >nul\r\ngoto loop',
+    sample:
+      '@echo off\r\n:loop\r\necho 心跳 %TIME%\r\npowershell.exe -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 30"\r\ngoto loop',
   },
   {
     value: 'python',
@@ -57,8 +58,18 @@ const error = ref('')
 const saving = ref(false)
 const loading = ref(true)
 const dragging = ref(false)
-const draft = reactive({ id: '', name: '', kind: 'node', code: '', enabled: true })
+const draft = reactive({ id: '', name: '', kind: 'node', code: '', enabled: false })
+const updating = ref(false)
+const panel = ref()
+const readError = ref('')
+let request = 0
 let poll
+watch(mode, async () => {
+  confirmId.value = ''
+  error.value = ''
+  await nextTick()
+  panel.value?.closest('.pref-body')?.scrollTo(0, 0)
+})
 
 function kindFromName(name) {
   const ext = String(name || '')
@@ -118,12 +129,17 @@ function statusText(script) {
 }
 
 async function load() {
+  const id = ++request
   try {
     const res = await props.desktop.listScripts()
-    if (res?.ok) scripts.value = res.scripts
-  } catch {
+    if (id !== request) return
+    if (!res?.ok) throw Error(res?.error || '读取脚本列表失败。')
+    scripts.value = res.scripts
+    readError.value = ''
+  } catch (e) {
+    if (id === request) readError.value = e.message || '读取脚本列表失败。'
   } finally {
-    loading.value = false
+    if (id === request) loading.value = false
   }
 }
 
@@ -135,7 +151,7 @@ function newScript() {
     name: '',
     kind,
     code: sampleFor(kind),
-    enabled: true,
+    enabled: false,
   })
   mode.value = 'edit'
 }
@@ -182,7 +198,7 @@ async function importNew() {
       name: res.name || '',
       kind: kinds.some((k) => k.value === res.kind) ? res.kind : 'node',
       code: res.content || '',
-      enabled: true,
+      enabled: false,
     })
     mode.value = 'edit'
   } catch {
@@ -200,6 +216,10 @@ async function onDrop(event) {
   const files = [...(event.dataTransfer?.files || [])]
   const file = files.find((f) => /\.(ps1|js|mjs|cjs|cmd|bat|py|txt)$/i.test(f.name)) || files[0]
   if (!file) return
+  if (!/\.(ps1|js|mjs|cjs|cmd|bat|py|txt)$/i.test(file.name)) {
+    error.value = '请选择脚本文件。'
+    return
+  }
   if (file.size > 1_000_000) {
     error.value = '文件超过 1 MB，无法导入。'
     return
@@ -223,7 +243,7 @@ async function onDrop(event) {
       name: (titleMatch?.[1] || file.name.replace(/\.[^.]+$/, '')).trim().slice(0, 60),
       kind: kind || 'node',
       code: content.replace(/^\uFEFF/, ''),
-      enabled: true,
+      enabled: false,
     })
     mode.value = 'edit'
   } catch {
@@ -241,6 +261,7 @@ async function importFile() {
       return
     }
     if (res.kind && kinds.some((k) => k.value === res.kind)) draft.kind = res.kind
+    draft.enabled = false
     draft.code = res.content
     if (res.name && !draft.name.trim()) draft.name = res.name
   } catch {
@@ -249,6 +270,7 @@ async function importFile() {
 }
 
 async function save() {
+  if (saving.value) return
   error.value = ''
   if (!draft.name.trim()) {
     error.value = '请填写脚本名称。'
@@ -281,24 +303,33 @@ async function save() {
   }
 }
 
-async function toggle(script) {
+async function update(action) {
+  if (updating.value) return
   error.value = ''
-  const res = await props.desktop.toggleScript(script.id, !script.enabled)
-  if (!res?.ok) error.value = res?.error || '操作失败。'
-  await load()
+  updating.value = true
+  try {
+    const result = await action()
+    if (!result?.ok) error.value = result?.error || '操作失败，请重试。'
+    await load()
+  } catch {
+    error.value = '桌面服务没有响应，请重试。'
+  } finally {
+    updating.value = false
+  }
+}
+function toggle(script) {
+  confirmId.value = ''
+  return update(() => props.desktop.toggleScript(script.id, !script.enabled))
 }
 
-async function remove(script) {
-  error.value = ''
+function remove(script) {
   if (confirmId.value !== script.id) {
     confirmId.value = script.id
     return
   }
   confirmId.value = ''
-  const res = await props.desktop.deleteScript(script.id)
-  if (!res?.ok) error.value = res?.error || '删除失败。'
   if (expanded.value === script.id) expanded.value = ''
-  await load()
+  return update(() => props.desktop.deleteScript(script.id))
 }
 
 function toggleLog(script) {
@@ -315,6 +346,7 @@ const draftUserscript = computed(
 onMounted(() => {
   load()
   poll = setInterval(() => {
+    if (mode.value !== 'list' || document.hidden || updating.value || saving.value) return
     now.value = Date.now()
     load()
   }, 1200)
@@ -324,6 +356,7 @@ onBeforeUnmount(() => clearInterval(poll))
 
 <template>
   <div
+    ref="panel"
     class="script-settings"
     :class="{ dragging }"
     @dragenter.prevent.stop="dragging = true"
@@ -335,37 +368,32 @@ onBeforeUnmount(() => clearInterval(poll))
     <template v-if="mode === 'list'">
       <div class="script-top">
         <div class="script-lead">
-          <h4>全局脚本</h4>
-          <p>保存后随 NewOJ 启动在后台长期运行，无需手动打开；异常退出会自动重启。</p>
+          <h3>全局脚本</h3>
+          <p v-if="!readError">
+            {{ scripts.filter((s) => s.enabled).length }} / {{ scripts.length }} 已启用 · 随 NewOJ 启动
+          </p>
         </div>
-        <div class="script-top-actions">
+        <div class="script-top-actions" v-if="!readError">
           <button class="quiet script-import" @click="importNew"><Upload />导入脚本</button>
           <button class="primary script-add" @click="newScript"><Plus />新建脚本</button>
         </div>
       </div>
       <p class="script-warn">
         <ShieldAlert /><span
-          >脚本以当前 Windows
-          用户权限在整台电脑上运行，可读写任意文件、访问网络并启动其他程序。请只添加你信任的脚本。</span
+          >脚本使用你的 Windows 权限，可读写文件、访问网络和启动程序。请仅启用可信脚本。</span
         >
       </p>
       <p v-if="error" class="script-error" role="alert"><CircleAlert />{{ error }}</p>
 
-      <div v-if="loading" class="script-loading"><LoaderCircle class="spin" />正在读取脚本…</div>
+      <p v-if="readError" class="script-error" role="alert"><CircleAlert />{{ readError }}</p>
+      <div v-else-if="loading" class="script-loading"><LoaderCircle class="spin" />正在读取脚本…</div>
       <div v-else-if="empty" class="script-empty-card">
         <div class="script-empty-icon"><SquareTerminal /></div>
         <strong>还没有全局脚本</strong>
-        <span
-          >支持 PowerShell、Node.js、批处理与 Python。添加后会在每次启动 NewOJ
-          时自动运行，也可直接拖入脚本文件。</span
-        >
-        <div class="script-top-actions">
-          <button class="quiet script-import" @click="importNew"><Upload />导入脚本</button>
-          <button class="primary script-add" @click="newScript"><Plus />新建脚本</button>
-        </div>
+        <span>将文件拖到这里，或从上方新建。支持 JavaScript、PowerShell、Python 和批处理。</span>
       </div>
       <div v-else class="script-list">
-        <article
+        <section
           v-for="script in scripts"
           :key="script.id"
           class="script-card"
@@ -375,7 +403,7 @@ onBeforeUnmount(() => clearInterval(poll))
             <span class="script-dot" :class="stateOf(script)"></span>
             <div class="script-info">
               <div class="script-title">
-                <strong>{{ script.name }}</strong>
+                <strong :title="script.name">{{ script.name }}</strong>
                 <span class="script-kind" :class="{ userscript: script.userscript }">{{
                   script.userscript ? '用户脚本' : labelFor(script.kind)
                 }}</span>
@@ -389,14 +417,16 @@ onBeforeUnmount(() => clearInterval(poll))
               role="switch"
               :aria-label="'启用 ' + script.name"
               :aria-checked="script.enabled"
+              :disabled="updating"
               @click="toggle(script)"
             ></button>
           </div>
           <div class="script-actions">
-            <button class="script-action" @click="edit(script)"><Pencil />编辑</button>
+            <button class="script-action" @click="edit(script)" :disabled="updating"><Pencil />编辑</button>
             <button
               class="script-action"
               :class="{ active: expanded === script.id }"
+              :aria-expanded="expanded === script.id"
               @click="toggleLog(script)"
             >
               <ScrollText />日志<ChevronDown class="script-chevron" />
@@ -404,6 +434,7 @@ onBeforeUnmount(() => clearInterval(poll))
             <button
               class="script-action danger"
               :class="{ confirming: confirmId === script.id }"
+              :disabled="updating"
               @click="remove(script)"
               @blur="confirmId === script.id && (confirmId = '')"
             >
@@ -411,7 +442,7 @@ onBeforeUnmount(() => clearInterval(poll))
             </button>
           </div>
           <pre v-if="expanded === script.id" class="script-log">{{ script.status?.log || '暂无输出' }}</pre>
-        </article>
+        </section>
       </div>
     </template>
 
@@ -422,12 +453,16 @@ onBeforeUnmount(() => clearInterval(poll))
         <span class="script-kind-badge">{{ labelFor(draft.kind) }} {{ extFor(draft.kind) }}</span>
       </div>
       <p class="script-edit-lead">
-        {{ draft.id ? '修改保存后会重启该脚本。' : '保存后立即在后台运行，下次启动 NewOJ 时自动加载。' }}
+        {{
+          draft.enabled
+            ? '保存后立即运行，之后随 NewOJ 启动。请仅启用可信脚本。'
+            : '仅保存到本机。选中下方的启用选项后才会运行。'
+        }}
       </p>
       <div class="script-fields">
         <label>
           <span>名称</span>
-          <input v-model="draft.name" maxlength="60" placeholder="例如：自动签到" aria-label="脚本名称" />
+          <input v-model="draft.name" maxlength="60" placeholder="例如：练习计时器" aria-label="脚本名称" />
         </label>
         <label>
           <span>类型</span>
@@ -439,8 +474,7 @@ onBeforeUnmount(() => clearInterval(poll))
         </label>
       </div>
       <p v-if="draftUserscript" class="script-userscript-tip">
-        <ShieldAlert />检测到篡改猴用户脚本：保存后会在后台浏览器页面中按 @match 自动打开并注入，提供
-        GM_getValue / GM_setValue / GM_registerMenuCommand 等接口。
+        <ShieldAlert />用户脚本将在启用后，按 @match 规则加载后台页面。
       </p>
       <div class="script-editor-head">
         <span>脚本内容</span>
@@ -451,6 +485,7 @@ onBeforeUnmount(() => clearInterval(poll))
         aria-label="脚本内容"
         spellcheck="false"
         v-model="draft.code"
+        @keydown.ctrl.s.prevent.stop="save"
         placeholder="在这里编写要长期后台运行的脚本"
       ></textarea>
       <details class="script-help">
@@ -465,12 +500,14 @@ onBeforeUnmount(() => clearInterval(poll))
       <div class="script-save-row">
         <label class="script-enable">
           <input type="checkbox" v-model="draft.enabled" />
-          <span>保存后启用</span>
+          <span>随应用启动</span>
         </label>
         <div class="spacer"></div>
         <button class="quiet script-cancel" :disabled="saving" @click="mode = 'list'">取消</button>
         <button class="primary script-save" :disabled="saving" @click="save">
-          <LoaderCircle v-if="saving" class="spin" /><Check v-else />保存
+          <LoaderCircle v-if="saving" class="spin" /><Check v-else />{{
+            draft.enabled ? '保存并启用' : '保存'
+          }}
         </button>
       </div>
     </template>
@@ -482,18 +519,21 @@ onBeforeUnmount(() => clearInterval(poll))
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 100%;
+  min-width: 0;
+  width: 100%;
+  container-type: inline-size;
+  gap: 11px;
 }
 .script-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
-.script-lead h4 {
+.script-lead h3 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 650;
   color: var(--ink);
 }
@@ -650,6 +690,8 @@ onBeforeUnmount(() => clearInterval(poll))
   gap: 9px;
 }
 .script-card {
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: 12px;
   background: var(--surface);
@@ -821,7 +863,7 @@ onBeforeUnmount(() => clearInterval(poll))
   align-items: center;
   gap: 6px;
   padding: 5px 9px;
-  margin-left: -6px;
+  padding-left: 0;
   border-radius: 8px;
   color: var(--muted);
   font-size: 12.5px;
@@ -888,11 +930,13 @@ onBeforeUnmount(() => clearInterval(poll))
   color: var(--muted);
 }
 .script-editor-head .script-action {
-  margin-right: -6px;
+  padding-right: 0;
 }
 .script-editor {
   width: 100%;
-  height: min(30dvh, 220px);
+  height: clamp(150px, 24dvh, 184px);
+  min-width: 0;
+  max-height: 44dvh;
   min-height: 150px;
   resize: vertical;
   border: 1px solid var(--rule);
@@ -928,8 +972,12 @@ onBeforeUnmount(() => clearInterval(poll))
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: auto;
-  padding-top: 4px;
+  background: var(--surface);
+  position: sticky;
+  bottom: -2px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
 }
 .script-enable {
   display: inline-flex;
@@ -953,5 +1001,53 @@ onBeforeUnmount(() => clearInterval(poll))
   min-height: 34px;
   padding: 0 12px;
   font-size: 12.5px;
+}
+.script-error {
+  color: var(--rose);
+  overflow-wrap: anywhere;
+}
+.script-actions {
+  flex-wrap: wrap;
+}
+.script-fields label,
+.script-fields input,
+.script-fields select {
+  min-width: 0;
+}
+.script-settings > * {
+  max-width: 100%;
+}
+@container (max-width:420px) {
+  .script-top {
+    gap: 10px;
+  }
+  .script-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .script-fields select {
+    padding-inline: 4px;
+  }
+  .script-save-row {
+    gap: 4px;
+  }
+  .script-save-row .script-save,
+  .script-save-row .script-cancel {
+    padding: 0 8px;
+  }
+}
+@container (max-width:315px) {
+  .script-fields {
+    grid-template-columns: 1fr;
+  }
+  .script-enable {
+    width: 100%;
+  }
+  .script-top-actions {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .script-top-actions button {
+    padding: 0 8px;
+  }
 }
 </style>

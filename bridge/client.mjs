@@ -1,6 +1,7 @@
 import { load } from 'cheerio'
 import { loginIssue, loginPage, accountState } from './login.mjs'
 import { rankPath, parseRankings } from './rankings.mjs'
+import { bankPath, parseBank } from './bank.mjs'
 import { createHash } from 'node:crypto'
 import {
   base,
@@ -35,6 +36,8 @@ export function submission(html, problem, language, source) {
   }
   if (q.has('cid') && fields.get('id') && fields.get('id') !== '0')
     throw Error('比赛提交页题号不明确，已停止提交。')
+  if (problem.cid === 'bank' && (Number(fields.get('cid')) > 0 || !hidden(form).has('id')))
+    throw Error('学校返回的提交页与题库题号不匹配，已停止提交。')
   if (!['c', 'cpp'].includes(language)) throw Error('请选择 C 或 C++。')
   const options = form
     .find('select[name=language] option, #language option')
@@ -246,6 +249,8 @@ export class School {
     switch (action) {
       case 'profile':
         return profile(await this.request('userinfo.php?user=' + encodeURIComponent(this.user)))
+      case 'bank':
+        return parseBank(await this.request(bankPath(p)))
       case 'contests':
         if (numeric(p.page)) return contests(await this.request('contest.php?page=' + p.page))
         break
@@ -282,6 +287,8 @@ export class School {
       case 'problem': {
         const key = target(p)
         const result = statement(await this.request('problem.php?' + key))
+        if (p.cid === 'bank' && result.gid && 'id' + result.gid !== p.pid)
+          throw Error('学校返回了不同的题号，请核对编号后重试。')
         if (result.gid) this.gids.set(key, result.gid)
         for (let i = 0; i < result.images.length; i++) {
           const img = await this.request(result.images[i]).catch(() => null)

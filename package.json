@@ -1,8 +1,8 @@
 {
   "name": "newoj",
   "productName": "NewOJ",
-  "version": "1.3.4",
-  "description": "面向 LBOJ 比赛作业的本地算法工作台",
+  "version": "1.4.0",
+  "description": "面向 LBOJ 题库与比赛作业的本地算法工作台",
   "main": "electron/main.bundle.cjs",
   "author": "周图南",
   "private": true,
@@ -24,6 +24,7 @@
     "desktop": "node scripts/ensure-electron.mjs && node scripts/build-electron.mjs && electron .",
     "desktop:dist": "node scripts/desktop-dist.mjs",
     "desktop:check-ui": "electron scripts/smoke-interface.cjs",
+    "desktop:check-scripts": "node scripts/build-electron.mjs && electron scripts/smoke-scripts.cjs",
     "desktop:prepare": "npm test && npm run desktop:dist && npm run desktop:check-ui && node scripts/smoke-login.mjs && pwsh -NoProfile -File scripts/sign-update.ps1 && node scripts/smoke-update.mjs",
     "desktop:release": "npm run desktop:prepare && node scripts/publish-update.mjs"
   },

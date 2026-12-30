@@ -55,6 +55,7 @@ export function questions(html, cid, gids) {
   return slots.length ? slots : rows
 }
 export function target({ cid, pid }) {
+  if (cid === 'bank' && typeof pid === 'string' && /^id[1-9]\d{0,11}$/.test(pid)) return 'id=' + pid.slice(2)
   if (!numeric(cid) || !/^(id)?\d{1,12}$/.test(pid)) throw Error('题号无效')
   return pid.startsWith('id') ? 'id=' + pid.slice(2) : 'cid=' + cid + '&pid=' + pid
 }
@@ -277,8 +278,7 @@ function userRecords(html, who) {
       q = params(row.find('a[href*="problem.php"]').first())
     const userLink = row.find('a[href*="userinfo.php"], a[href*="contestrank.php"]').first()
     const uid =
-      (userLink.length &&
-        (params(userLink).get('user') || params(userLink).get('user_id'))) ||
+      (userLink.length && (params(userLink).get('user') || params(userLink).get('user_id'))) ||
       clean(cols.eq(1))
     const sid = clean(cols.eq(0)).match(/^\d+/)?.[0]
     if (!numeric(sid) || uid.toLowerCase() !== who.toLowerCase()) return

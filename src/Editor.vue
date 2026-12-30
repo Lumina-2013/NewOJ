@@ -4,7 +4,7 @@ import { EditorView, keymap } from '@codemirror/view'
 import { guides } from './guides'
 import { basicSetup } from 'codemirror'
 import { EditorState, Compartment } from '@codemirror/state'
-import { indentWithTab, undo, redo } from '@codemirror/commands'
+import { indentWithTab, isolateHistory, undo, redo } from '@codemirror/commands'
 import { cpp } from '@codemirror/lang-cpp'
 import { HighlightStyle, syntaxHighlighting, indentUnit } from '@codemirror/language'
 import { autocompletion, closeCompletion, acceptCompletion } from '@codemirror/autocomplete'
@@ -26,7 +26,11 @@ function replace(text) {
   const state = view.state
   const pos = state.selection.main.head
   const line = state.doc.lineAt(pos)
-  view.dispatch({ changes: { from: 0, to: state.doc.length, insert: text }, userEvent: 'input.format' })
+  view.dispatch({
+    changes: { from: 0, to: state.doc.length, insert: text },
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.format',
+  })
   goTo(line.number, pos - line.from + 1)
 }
 defineExpose({
@@ -138,6 +142,7 @@ watch(
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: val },
         selection: { anchor: 0 },
+        annotations: isolateHistory.of('full'),
       })
   }
 )

@@ -85,8 +85,11 @@ export function interpreterFor(kind, { execPath, env = process.env, platform = p
     if (platform === 'win32')
       return {
         command: env.ComSpec || 'cmd.exe',
-        args: (file) => ['/d', '/s', '/c', file],
+        // cmd /s strips the outer pair of quotes. Keep the file path in an
+        // environment variable so spaces and punctuation stay in one path.
+        args: () => ['/d', '/v:off', '/s', '/c', '""%NEWOJ_BATCH_FILE%""'],
         env: base,
+        batchFile: true,
       }
     return { command: 'sh', args: (file) => [file], env: base }
   }
@@ -94,7 +97,7 @@ export function interpreterFor(kind, { execPath, env = process.env, platform = p
     return {
       command: platform === 'win32' ? 'python' : 'python3',
       args: (file) => [file],
-      env: base,
+      env: { ...base, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' },
     }
   }
   throw Error('不支持的脚本类型。')

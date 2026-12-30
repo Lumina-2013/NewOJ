@@ -1,4 +1,5 @@
 import { wind } from './wind'
+import { water } from './water'
 import { clamp, isWater } from './sceneGeometry'
 
 const tau = Math.PI * 2
@@ -12,13 +13,12 @@ export function sceneEffects(canvas, mountain) {
   const pool = []
   const starShape = new Path2D(spark)
   const ribbon = wind(ctx, mountain)
+  const currents = water(mountain)
   const dust = Array.from({ length: 28 }, (_, i) => ({
     u: rand(0.21, 1),
     v: rand(0.05, 0.41),
     seed: i * 2.4,
     s: rand(0.21, 0.83),
-    shore: mountain ? rand(0.5, 0.64) : rand(0.29, 0.465),
-    row: mountain ? rand(0.74, 0.83) : rand(0.67, 0.85),
   }))
   const glow = document.createElement('canvas')
   glow.width = glow.height = 48
@@ -204,21 +204,13 @@ export function sceneEffects(canvas, mountain) {
     if (dark) meteors(w * 0.63, h * 0.24)
   }
   function ambient(art, w, h, t, night) {
-    dust.forEach(({ u, v, seed, s, shore, row }, i) => {
+    dust.forEach(({ u, v, seed, s }, i) => {
       const pulse = Math.max(0, cos(t * (0.82 + s) + seed)) ** 5
       const x = art.x + art.width * u,
         y = art.y + art.height * v
       if (night && y < h * 0.5 && pulse > 0.05) {
         ctx.globalAlpha = pulse * 0.89
         glint(x, y, s, '#edffff')
-      }
-      const sx = art.x + art.width * shore,
-        sy = art.y + art.height * row
-      if (isWater(shore, row, mountain) && sy < h && sx > w * 0.28) {
-        ctx.fillStyle = mountain ? '#ffe5b0' : '#e1ffff'
-        ctx.globalAlpha = 0.15 + 0.65 * pulse
-        ctx.fillRect(sx + sin(t * 1.8 + seed) * 4, sy, 1 + s * 8, 1.05)
-        if (pulse > 0.15) glint(sx + 4, sy, pulse * s, '#ffffff')
       }
       if (i % 2 === 0) {
         const px = w * (0.43 + 0.56 * ((i * 0.137 + t * 0.009) % 1)) + 10 * cos(t * 0.98 + seed)
@@ -238,6 +230,7 @@ export function sceneEffects(canvas, mountain) {
   function paint(art, w, h, t, dt, night) {
     ctx.clearRect(0, 0, w, h)
     atmosphere(art, w, h, t, night, dt)
+    currents(ctx, art, t, night)
     ambient(art, w, h, t, night)
     ribbon.draw(dt, night)
     for (let i = pool.length - 1; i >= 0; i--) {

@@ -1,0 +1,339 @@
+.bank-heading,
+.bank-heading p,
+.bank-summary,
+.bank-rate,
+.bank-order,
+.bank-tags,
+.bank-status,
+.bank-pages {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.bank-heading {
+  padding: 3px 5px 19px;
+}
+.bank-heading h1 {
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 720;
+  letter-spacing: -0.6px;
+}
+.bank-heading p,
+.bank-summary,
+.bank-pages {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bank-heading p {
+  margin-top: 3px;
+  gap: 7px;
+}
+.hub .bank-sheet {
+  padding-block: var(--edge) 0;
+}
+.bank-filters {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(165px, 22%) 145px 120px auto;
+  align-items: center;
+  gap: 10px;
+}
+.bank-filters select,
+.bank-pages input {
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--soft);
+  height: 38px;
+  font-size: 13px;
+  padding-inline: 12px;
+  color: var(--body);
+  min-width: 0;
+}
+.bank-query .bank-jump {
+  font-size: 12px;
+  color: var(--accent);
+  gap: 4px;
+  max-width: 64%;
+  overflow: hidden;
+}
+.bank-summary {
+  padding: 14px 0;
+  min-height: 58px;
+  flex-wrap: wrap;
+}
+.bank-order {
+  gap: 3px;
+}
+.bank-order svg.lucide,
+.bank-status svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.bank-order select {
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.bank-order option {
+  background: var(--surface);
+}
+.scan-meter,
+.bank-rate > i {
+  height: 4px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--rule);
+  width: 58px;
+}
+.scan-meter i,
+.bank-rate i i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), var(--aqua));
+  transition: width 0.4s var(--ease);
+}
+.bank-grid {
+  --number-col: 9%;
+  display: grid;
+  grid-template-columns: var(--number-col) minmax(0, 1fr) minmax(125px, 23%) 16% 11% 32px;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+  padding: 0 10px;
+}
+.bank-columns {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 580;
+  background: var(--soft);
+  padding-block: 10px;
+  border-radius: 10px;
+}
+.bank-line {
+  border-bottom: 1px solid var(--rule);
+  min-height: var(--line);
+  isolation: isolate;
+}
+.bank-line:last-child {
+  border-bottom: 0;
+}
+.bank-line:before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: 12px;
+  opacity: 0;
+  background: var(--soft);
+  transition: opacity 0.2s;
+}
+.bank-line:hover:before,
+.bank-line:focus-within:before {
+  opacity: 1;
+}
+.bank-title {
+  display: grid;
+  grid-column: 1/3;
+  grid-template-columns: subgrid;
+  text-align: left;
+  align-self: stretch;
+  min-width: 0;
+  gap: 0;
+}
+.bank-title b {
+  font:
+    550 13px 'JetBrains Mono',
+    monospace;
+  color: var(--muted);
+}
+.bank-title strong {
+  font-weight: 625;
+  padding-right: 14px;
+}
+.bank-title:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.bank-title:hover:not(:disabled) {
+  background: transparent;
+}
+.bank-title:active:not(:disabled) {
+  transform: none;
+}
+.bank-tags {
+  min-width: 0;
+  padding-right: 12px;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bank-tags button {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  position: relative;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--soft);
+  max-width: 100%;
+}
+.bank-tags button:hover:not(:disabled),
+.bank-tags button.active {
+  color: var(--accent);
+  background: var(--tint);
+}
+.bank-rate {
+  color: var(--body);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.bank-status {
+  font-size: 12px;
+  color: var(--muted);
+  gap: 6px;
+}
+.bank-status.ac {
+  color: var(--green);
+}
+.bank-status.failed {
+  color: var(--rose);
+}
+.bank-grid .fav {
+  position: relative;
+}
+.bank-pages {
+  justify-content: center;
+  padding: 16px;
+  position: sticky;
+  bottom: 0;
+  background: var(--sheet);
+  backdrop-filter: blur(20px);
+  border-top: 1px solid var(--rule);
+  z-index: 1;
+}
+.bank-pages input {
+  width: 51px;
+  height: 30px;
+  text-align: center;
+  padding: 0;
+  appearance: textfield;
+}
+.bank-pages input::-webkit-inner-spin-button {
+  display: none;
+}
+.bank-table[aria-busy='true'] {
+  opacity: 0.6;
+}
+@media (max-width: 920px) {
+  .bank-filters {
+    grid-template-columns: minmax(140px, 1fr) minmax(120px, 1fr) auto;
+  }
+  .bank-query {
+    grid-column: 1/3;
+  }
+  .bank-filters .type-query {
+    grid-column: 1/3;
+    grid-row: 2;
+  }
+  .bank-filters .icon {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .bank-rate > i {
+    display: none;
+  }
+  .bank-grid {
+    --number-col: 11%;
+    grid-template-columns: var(--number-col) minmax(0, 1fr) 20% 12% 80px 32px;
+  }
+  .bank-tags button:nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .bank-heading {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .bank-heading > div:first-child {
+    flex: 1 0 100%;
+  }
+  .bank-heading .spacer {
+    display: none;
+  }
+  .bank-heading .primary {
+    padding: 7px 12px;
+  }
+  .bank-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 7px;
+  }
+  .bank-query,
+  .bank-filters .type-query {
+    grid-column: 1/-1;
+  }
+  .bank-filters .icon {
+    grid-column: 3;
+    grid-row: 3;
+  }
+  .bank-filters select {
+    padding-inline: 5px;
+  }
+  .bank-sheet .bank-columns {
+    display: none;
+  }
+  .bank-grid {
+    grid-template-columns: minmax(0, 1fr) 60px 24px 30px;
+    padding: 8px 0;
+    row-gap: 4px;
+  }
+  .bank-title {
+    grid-column: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .bank-title b {
+    font-size: 11px;
+  }
+  .bank-tags {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .bank-tags:has(> span:only-child) {
+    display: none;
+  }
+  .bank-tags button {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .bank-status span {
+    display: none;
+  }
+  .bank-status {
+    font-size: 10px;
+  }
+  .bank-rate {
+    font-size: 12px;
+  }
+  .bank-summary {
+    gap: 5px;
+  }
+  .bank-query kbd {
+    display: none;
+  }
+  .bank-summary .spacer {
+    display: none;
+  }
+  .bank-order {
+    margin-left: auto;
+  }
+  .scan-meter {
+    display: none;
+  }
+}

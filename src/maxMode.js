@@ -1,4 +1,4 @@
-// A local, per-login presentation preference. Never use it to grant access to
+// A per-account, local presentation preference. Never use it to grant access to
 // school data or privileged APIs. Only the salted verifier ships in the app.
 const salt = 'Q5+YVlOd00qtJfq+pFmrLA=='
 const verifier = '39dVI28ov2+3JZE2nj4PnEHb46RK2Hsyc5S9PootlpY='

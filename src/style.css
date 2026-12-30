@@ -5,29 +5,6 @@ body {
   overscroll-behavior: none;
 }
 .app {
-  --bg: #f4f5f7;
-  --surface: white;
-  --soft: #f6f7f9;
-  --rule: #e6e7eb;
-  --hover: #eff1f4;
-  --ink: #20232b;
-  --body: #3a3e48;
-  --muted: #727984;
-  --dim: #979da9;
-  --accent: #ee5c1b;
-  --brand: #ff6829;
-  --tint: #fff1e8;
-  --green: #159b67;
-  --mint: #e5f8ed;
-  --code: #283346;
-  --blue: #1f68cd;
-  --rose: #d1455a;
-  --func: #8058c2;
-  --number: #cb651e;
-  --purple: #9749bd;
-  --string: #0d8969;
-  --comment: #8894a4;
-  --active: #fff8f3;
   --pad: clamp(18px, 1.55vw, 28px);
   --radius: 15px;
   --top: 54px;
@@ -45,38 +22,13 @@ body {
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.25s;
 }
-.dark {
-  color-scheme: dark;
-  --bg: #101216;
-  --surface: #1b1e24;
-  --soft: #242830;
-  --rule: #30343e;
-  --hover: #30343e;
-  --ink: #f3f3f4;
-  --body: #d9dbe2;
-  --muted: #b0b5bd;
-  --dim: #888f9a;
-  --accent: #ff965b;
-  --brand: #ef6326;
-  --tint: #412e27;
-  --green: #55da9b;
-  --mint: #133e32;
-  --code: #e1e5ef;
-  --blue: #8bbbff;
-  --rose: #ff8b93;
-  --func: #d6b5ff;
-  --number: #ffc582;
-  --purple: #cd96f4;
-  --string: #82ddaa;
-  --comment: #8794a6;
-  --active: #282b32;
-}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--dim) 38%, transparent) transparent;
 }
 ::selection {
-  background: #ffbc8e66;
+  background: #509fe94d;
 }
 h1,
 h2,
@@ -339,7 +291,7 @@ main {
   width: 20px;
   height: 20px;
 }
-article {
+.paper.panel > article {
   overflow: auto;
   flex: 1;
   padding: var(--pad) var(--pad) 48px;
@@ -671,7 +623,7 @@ textarea {
 }
 .editor .cm-selectionBackground,
 .editor .cm-focused .cm-selectionBackground {
-  background: #ffb77760 !important;
+  background: #45c6db58 !important;
 }
 .editor .cm-tooltip {
   max-width: 90%;
@@ -827,12 +779,12 @@ footer {
 .primary {
   background: var(--brand);
   color: white;
-  box-shadow: 0 2px 4px #ed52131d;
+  box-shadow: 0 2px 4px #006fbc1d;
 }
 .primary:not(:disabled):hover {
-  background: #ef591d;
+  background: var(--accent);
   color: white;
-  box-shadow: 0 3px 9px #ed521332;
+  box-shadow: 0 3px 9px #0073c132;
 }
 .primary svg,
 .run svg {
@@ -931,7 +883,7 @@ dialog::backdrop {
   border-bottom: 1px solid var(--rule);
 }
 .settings select,
-input:not([type='checkbox']) {
+:where(input:not([type='checkbox'])) {
   border: 1px solid var(--rule);
   background: var(--soft);
   border-radius: 8px;
@@ -1168,7 +1120,7 @@ input[type='checkbox'] {
     --radius: 12px;
     --top: 46px;
   }
-  article {
+  .paper.panel > article {
     padding-top: 15px;
   }
   .tab {

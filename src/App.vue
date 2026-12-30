@@ -13,6 +13,7 @@ import {
 } from 'vue'
 import {
   BookOpen,
+  LibraryBig,
   Undo2,
   Redo2,
   WandSparkles,
@@ -62,6 +63,7 @@ import Preferences from './Preferences.vue'
 import LoginPanel from './LoginPanel.vue'
 import Home from './Home.vue'
 import Assignments from './Assignments.vue'
+import ProblemBank from './ProblemBank.vue'
 import './polish.css'
 const Editor = defineAsyncComponent(() => import('./Editor.vue'))
 import { demo, starter, code } from './examples'
@@ -80,18 +82,18 @@ const {
   home,
   homeTab,
   goHome,
+  openBank,
   resume,
   route,
   recent,
   favorites,
   favorite,
-  practice,
   progress,
   mark,
-  days,
   list,
   user,
   maxMode,
+  forgetMax,
   modal,
   error,
   loading,
@@ -126,6 +128,7 @@ const updateDismissed = ref(false)
 const installingUpdate = ref(false)
 const dragging = ref(false)
 const filePicker = ref(null)
+const pendingImport = ref(null)
 let dragDepth = 0
 const settings = reactive({
   ...{
@@ -174,6 +177,7 @@ const cases = ref([]),
   result = ref(null),
   history = ref([]),
   historyMsg = ref('')
+const isLocal = computed(() => problem.value.cid === 'local')
 const isDemo = computed(() => problem.value.cid === 'demo')
 const slug = computed(() =>
   [isDemo.value ? 'demo' : user.value, problem.value.cid, problem.value.pid, lang.value].join(':')
@@ -233,6 +237,10 @@ const starred = computed(() =>
   favorites.value.some((x) => x.cid === problem.value.cid && x.pid === problem.value.pid)
 )
 const catalog = ref()
+const bank = ref()
+const isBank = computed(() => problem.value.cid === 'bank')
+const problemLabel = (item, i) => (item.cid === 'bank' ? item.pid.slice(2) : letter(i))
+const label = computed(() => problemLabel(problem.value, idx.value))
 function openTask(item) {
   goHome('assignments')
   catalog.value.reveal(item)
@@ -246,7 +254,7 @@ const quickRows = computed(() =>
   questions.value
     .map((item, index) => ({ item, index }))
     .filter(({ item, index }) =>
-      (letter(index) + ' ' + item.title + ' ' + item.pid)
+      (problemLabel(item, index) + ' ' + item.title + ' ' + item.pid)
         .toLowerCase()
         .includes(jumpQuery.value.trim().toLowerCase())
     )
@@ -268,6 +276,7 @@ const labels = {
   assignments: '比赛作业',
   profile: '个人数据',
   reset: '重置代码',
+  replace: '替换当前草稿？',
   submit: '确认提交',
   questions: '题目列表',
   statement: '复制题面（Markdown）',
@@ -296,10 +305,9 @@ async function copy(value, statement = false) {
   }
 }
 function copyStatement() {
-  return copy(statementMarkdown(problem.value, letter(idx.value)), true)
+  return copy(statementMarkdown(problem.value, label.value), true)
 }
 function edit(value) {
-  practice()
   source.value = value
   saved.value = write('draft:' + slug.value, value)
 }
@@ -332,7 +340,6 @@ function stop() {
 function run() {
   if (running.value) return stop()
   if (sending.value || !test.value) return
-  practice()
   const { input, output, custom } = test.value
   if (
     !input.trim() &&
@@ -434,6 +441,7 @@ async function records() {
 }
 const compiler = ref('')
 async function confirm() {
+  if (isLocal.value) return
   if (!user.value) return open('login')
   if (isDemo.value) {
     notify('请选择学校作业，示例题只支持本地运行。')
@@ -502,14 +510,38 @@ async function applyImportedCode(name, content) {
   if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
   if (typeof content !== 'string') return notify('无法读取文件内容')
   if (home.value) {
-    await change(idx.value)
+    // Dropping a file outside the IDE must never modify a previously opened
+    // assignment. Reuse the scratchpad, including separate C and C++ drafts.
+    await open('local')
+    if (home.value || !isLocal.value) return notify('请稍后重试，正在打开工作区')
+    if (/\.c$/.test(name)) lang.value = 'c'
+    else if (/\.(?:cc|cpp|cxx|hpp|C)$/i.test(name)) lang.value = 'cpp'
     await nextTick()
-    if (home.value) return notify('请先进入一道题目，再导入代码')
   }
-  edit(content)
+  if (source.value === content) return notify('当前草稿与文件内容相同')
+  pendingImport.value = { name, content, slug: slug.value }
+  if (source.value.trim() && source.value !== template.value) return open('replace')
+  if (editor.value) finishImport()
+}
+// On first use the editor is a lazy chunk. Let it load the existing draft
+// before applying the import so Ctrl+Z also works on a cold start.
+watch(
+  editor,
+  (instance) => {
+    if (instance && pendingImport.value && !modal.value) finishImport()
+  },
+  { flush: 'post' }
+)
+function finishImport() {
+  const file = pendingImport.value
+  pendingImport.value = null
+  if (modal.value === 'replace' || modal.value === 'settings') close()
+  if (!file || file.slug !== slug.value || home.value || running.value || sending.value)
+    return notify('工作区已变化，请重新导入')
+  edit(file.content)
   result.value = null
   mobile.value = 'code'
-  notify('已导入 ' + name + '，替换了当前题目草稿')
+  notify('已导入 ' + file.name + '，可按 Ctrl + Z 撤销')
 }
 async function importCode() {
   if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
@@ -612,7 +644,8 @@ function onDrop(e) {
   if (!files.length) return
   e.preventDefault()
   if (sending.value || running.value) return notify('正在运行或评测中，暂时不能导入代码')
-  const file = files.find((f) => /\.(c|cc|cpp|cxx|h|hpp)$/i.test(f.name)) || files[0]
+  const file = files.find((f) => /\.(c|cc|cpp|cxx|h|hpp|txt)$/i.test(f.name))
+  if (!file) return notify('请拖入 C、C++ 源码或文本文件')
   pickFile(file)
 }
 function setSplit(value) {
@@ -637,6 +670,7 @@ function resize(e, vertical) {
   }
 }
 watch(modal, async (name) => {
+  if (name !== 'replace') pendingImport.value = null
   jumpQuery.value = ''
   if (!name) prefStart.value = ''
   await nextTick()
@@ -669,7 +703,7 @@ watch(
     bottom.value = 'cases'
     cases.value = (p.examples || p.sections.flatMap((s) => s.examples || [])).map((x) => ({ ...x }))
     if (!cases.value.length) addCase()
-    mobile.value = 'read'
+    mobile.value = p.cid === 'local' ? 'code' : 'read'
     focus.value = ''
     if (article.value) article.value.scrollTop = 0
     document.title = home.value ? '首页 · NewOJ' : p.title + ' · NewOJ'
@@ -698,6 +732,7 @@ function escape(e) {
     if (home.value && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       if (homeTab.value === 'assignments') catalog.value?.search()
+      else if (homeTab.value === 'bank') bank.value?.search()
       else if (user.value || homeTab.value === 'stars') dashboard.value?.search()
       else {
         goHome('assignments')
@@ -769,22 +804,59 @@ onBeforeUnmount(() => {
       <button class="brand" title="返回首页" @click="showHome()" :disabled="sending">
         <img src="/logo.svg" alt="" />NewOJ
       </button>
-      <nav v-if="home" class="home-nav">
-        <button :class="{ here: homeTab === 'home' }" @click="showHome()"><House />首页</button>
-        <button :class="{ here: homeTab === 'assignments' }" @click="open('assignments')">
+      <nav
+        v-if="home"
+        class="home-nav"
+        aria-label="主导航"
+        :style="{ '--tab': ['home', 'assignments', 'bank', 'stars'].indexOf(homeTab) }"
+      >
+        <button
+          :class="{ here: homeTab === 'home' }"
+          :aria-current="homeTab === 'home' ? 'page' : undefined"
+          @click="showHome()"
+        >
+          <House />首页
+        </button>
+        <button
+          :class="{ here: homeTab === 'assignments' }"
+          :aria-current="homeTab === 'assignments' ? 'page' : undefined"
+          @click="open('assignments')"
+        >
           <BookOpen />比赛作业
         </button>
-        <button :class="{ here: homeTab === 'stars' }" @click="goHome('stars')"><Bookmark />收藏</button>
+        <button
+          :class="{ here: homeTab === 'bank' }"
+          :aria-current="homeTab === 'bank' ? 'page' : undefined"
+          @click="goHome('bank')"
+        >
+          <LibraryBig />题库
+        </button>
+        <button
+          :class="{ here: homeTab === 'stars' }"
+          :aria-current="homeTab === 'stars' ? 'page' : undefined"
+          @click="goHome('stars')"
+        >
+          <Bookmark />收藏
+        </button>
       </nav>
+      <template v-else-if="isLocal">
+        <i class="bar"></i>
+        <button class="nav local-back" @click="showHome"><ArrowLeft />本地调试</button>
+      </template>
       <template v-else>
         <i class="bar"></i>
         <button class="icon return-home" @click="showHome()" :disabled="sending" title="返回首页">
           <ArrowLeft />
         </button>
-        <button class="nav" @click="open('assignments')" :disabled="sending"><BookOpen />比赛作业</button>
+        <button v-if="isBank" class="nav" @click="goHome('bank')" :disabled="sending">
+          <LibraryBig />题库
+        </button>
+        <button v-else class="nav" @click="open('assignments')" :disabled="sending">
+          <BookOpen />比赛作业
+        </button>
         <ChevronRight class="crumb" />
         <button class="assignment" :disabled="sending" @click="open('questions')">
-          <span>{{ assignment.title }}</span><small v-if="isDemo">示例</small>
+          <span>{{ isBank ? '题号 ' + label : assignment.title }}</span><small v-if="isDemo">示例</small>
         </button>
         <button
           class="icon mark-problem"
@@ -842,21 +914,38 @@ onBeforeUnmount(() => {
       @login="open('login')"
       @sync="sync()"
     />
+    <ProblemBank
+      ref="bank"
+      v-show="home && homeTab === 'bank'"
+      :active="home && homeTab === 'bank'"
+      :api="api"
+      :user="user"
+      :progress="progress"
+      :favorites="favorites"
+      :loading="loading || sending"
+      @login="open('login')"
+      @favorite="favorite"
+      @solve="openBank"
+      @demo="resume"
+    />
     <Home
+      @solve="openBank"
+      @import="importCode"
       ref="dashboard"
+      :api="api"
+      :progress="progress"
       :motion="settings.motion"
       :pins="pins"
       @pin="pin"
-      v-show="home && homeTab !== 'assignments'"
+      v-show="home && (homeTab === 'home' || homeTab === 'stars')"
       :dark="settings.dark"
-      :active="home && homeTab !== 'assignments'"
+      :active="home && (homeTab === 'home' || homeTab === 'stars')"
       :user="user"
       :items="list"
       :syncing="syncing"
       :sync-error="syncError"
       :recent="recent"
       :favorites="favorites"
-      :days="days"
       :stars="homeTab === 'stars'"
       :loading="loading || sending"
       @select="openTask"
@@ -866,7 +955,7 @@ onBeforeUnmount(() => {
       @sync="sync()"
       @back="showHome()"
     />
-    <nav v-if="!home" class="mobile">
+    <nav v-if="!home && !isLocal" class="mobile">
       <button :class="{ active: mobile === 'read' }" @click="mobile = 'read'"><FileText />题目</button
       ><button :class="{ active: mobile === 'code' }" @click="mobile = 'code'"><CodeXml />写代码</button
       ><button @click="open('questions')" :disabled="sending"><List />题单</button>
@@ -875,7 +964,7 @@ onBeforeUnmount(() => {
       v-if="started"
       v-show="!home"
       ref="workspace"
-      :class="[focus ? 'only-' + focus : '', 'mobile-' + mobile]"
+      :class="[isLocal ? 'only-code scratch' : focus ? 'only-' + focus : '', 'mobile-' + mobile]"
       :style="{ '--split': ratio + '%' }"
     >
       <section class="paper panel">
@@ -920,9 +1009,7 @@ onBeforeUnmount(() => {
         </nav>
         <article ref="article">
           <div class="banner" :key="problem.pid + problem.cid">
-            <h1 :class="{ 'long-title': problem.title.length >= 10 }">
-              {{ letter(idx) }}. {{ problem.title }}
-            </h1>
+            <h1 :class="{ 'long-title': problem.title.length >= 10 }">{{ label }}. {{ problem.title }}</h1>
             <div class="info">
               <span v-if="problem.level" class="difficulty" :class="{ medium: problem.level === '中等' }">{{
                 problem.level
@@ -1021,10 +1108,15 @@ onBeforeUnmount(() => {
           <button class="icon" title="重置代码" :disabled="sending || running" @click="open('reset')">
             <RotateCcw />
           </button>
-          <button class="icon" title="复制代码" @click="copy(source)"><Copy /></button>
+          <button v-if="!isLocal" class="icon" title="复制代码" @click="copy(source)"><Copy /></button>
           <button class="icon" title="编辑器设置" @click="open('settings')"><SlidersHorizontal /></button>
           <i class="bar"></i>
-          <button class="icon zoom" :title="focused ? '恢复分屏' : '专注写代码'" @click="toggleFocus">
+          <button
+            v-if="!isLocal"
+            class="icon zoom"
+            :title="focused ? '恢复分屏' : '专注写代码'"
+            @click="toggleFocus"
+          >
             <Minimize2 v-if="focused" /><Maximize2 v-else />
           </button>
         </nav>
@@ -1152,7 +1244,7 @@ onBeforeUnmount(() => {
           <span class="position">行 {{ pos[0] }}，列 {{ pos[1] }}</span>
           <button
             class="import-code"
-            title="导入 .cpp / .c 代码文件（Ctrl+O），替换当前题目草稿"
+            title="导入 .cpp / .c 代码文件（Ctrl+O）"
             :disabled="sending || running"
             @click="importCode"
           >
@@ -1162,7 +1254,8 @@ onBeforeUnmount(() => {
           <button class="run" title="Ctrl + Enter" :disabled="sending || loading" @click="run">
             <Square v-if="running" /><Play v-else />{{ running ? '停止' : '运行' }}
           </button>
-          <button class="primary ts-button" @click="confirm" :disabled="running || locked">
+          <button v-if="isLocal" class="primary ts-button" @click="copy(source)"><Copy />复制代码</button>
+          <button v-else class="primary ts-button" @click="confirm" :disabled="running || locked">
             <Send />{{ sending ? '评测中' : '提交代码' }}
           </button>
         </footer>
@@ -1177,7 +1270,12 @@ onBeforeUnmount(() => {
     >
       <div class="dialog-inner" :key="modal">
         <div v-if="modal !== 'login'" class="dialog-title">
-          <button v-if="modal === 'questions'" class="icon" title="返回作业" @click="open('assignments')">
+          <button
+            v-if="modal === 'questions'"
+            class="icon"
+            :title="isBank ? '返回题库' : '返回作业'"
+            @click="open(isBank ? 'bank' : 'assignments')"
+          >
             <ArrowLeft />
           </button>
           {{ labels[modal] }}
@@ -1219,7 +1317,11 @@ onBeforeUnmount(() => {
         <template v-else-if="modal === 'questions'">
           <div class="jump-heading">
             <span>{{ selected.title }} · {{ questions.length }} 题</span>
-            <button v-if="selected.cid !== 'demo' && !sending" class="rank-link" @click="viewStandings">
+            <button
+              v-if="selected.cid !== 'demo' && selected.cid !== 'bank' && !sending"
+              class="rank-link"
+              @click="viewStandings"
+            >
               <Trophy />排行榜
             </button>
           </div>
@@ -1237,11 +1339,12 @@ onBeforeUnmount(() => {
               v-for="{ item, index: i } in quickRows"
               :key="item.pid"
               class="row question-row"
+              :class="{ 'bank-question': item.cid === 'bank' }"
               :aria-current="item.cid === problem.cid && item.pid === problem.pid ? 'true' : undefined"
               :disabled="loading"
               @click="change(i, true)"
             >
-              <b>{{ letter(i) }}</b><span>{{ item.title }}</span>
+              <b>{{ problemLabel(item, i) }}</b><span>{{ item.title }}</span>
               <small v-if="item.cid !== 'demo'" class="verdict" :class="progress[item.cid + '/' + item.pid]">
                 <CheckCircle2 v-if="progress[item.cid + '/' + item.pid] === 'ac'" />
                 <CircleAlert v-else-if="progress[item.cid + '/' + item.pid] === 'failed'" />
@@ -1260,6 +1363,7 @@ onBeforeUnmount(() => {
             <img :src="portrait(settings.avatar)" alt="" />
             <h3>{{ user }}</h3>
             <strong v-if="maxMode" class="max-mark">Max</strong>
+            <button v-if="maxMode" class="quiet forget-max" @click="forgetMax">在此设备关闭 Max</button>
           </div>
           <PortraitPicker v-model="settings.avatar" />
           <div class="metrics">
@@ -1276,11 +1380,21 @@ onBeforeUnmount(() => {
           <p>未读取到的数据以横线显示。退出后代码草稿仍保存在本机。</p>
           <button class="run" @click="logout"><LogOut />退出登录</button>
         </template>
+        <template v-else-if="modal === 'replace' && pendingImport">
+          <p class="import-warning">
+            导入「{{ pendingImport.name }}」将替换「{{ problem.title }}」的
+            {{ lang === 'cpp' ? 'C++' : 'C' }} 草稿。导入后可以按 Ctrl + Z 撤销。
+          </p>
+          <div class="actions">
+            <button class="run" @click="close">保留原稿</button>
+            <button class="primary" @click="finishImport">替换草稿</button>
+          </div>
+        </template>
         <template v-else-if="modal === 'reset' || modal === 'submit'">
           <p v-if="modal === 'reset'">将当前代码恢复为初始内容，这会替换已保存的草稿。</p>
           <p v-else-if="!compiler">{{ error ? '' : '正在核对学校题号和语言…' }}</p>
           <p v-else>
-            以 {{ user }} 提交至 {{ assignment.title }} / {{ letter(idx) }}. {{ problem.title }}（{{
+            以 {{ user }} 提交至 {{ assignment.title }} / {{ label }}. {{ problem.title }}（{{
               compiler
             }}）。提交将计入学校评测记录。
           </p>
@@ -1310,7 +1424,7 @@ onBeforeUnmount(() => {
         <div class="drop-card">
           <div class="drop-icon"><Upload /></div>
           <strong>松开以导入代码文件</strong>
-          <span>支持 .cpp / .c / .h / .txt · 将替换当前题目的代码草稿</span>
+          <span>支持 .cpp / .c / .h / .txt · {{ home ? '在本地调试中打开' : '导入当前编辑器' }}</span>
         </div>
       </div>
     </Transition>

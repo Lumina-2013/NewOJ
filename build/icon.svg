@@ -1,8 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect x="20" y="20" width="472" height="472" rx="112" fill="#ff6b2b"/>
-  <g transform="translate(88 84) scale(8.4)">
-    <path d="M2 31 10 8Q11 5 14 5H23L13 33Q12 35 9 35H5Q1 35 2 31" fill="#ffffff"/>
-    <path d="m14 5 10 1 5 28-10 1-8-27Q12 5 14 5" fill="#ffd2b8"/>
-    <path d="M18 32 27 7Q28 5 31 5H36Q39 5 38 9L30 32Q29 35 26 35H21Q19 35 18 32" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sea" x1=".1" y1="1" x2=".8" y2="0">
+      <stop stop-color="#2548bc"/><stop offset=".54" stop-color="#057cca"/><stop offset="1" stop-color="#11c6ca"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#cffaff"/><stop offset="1" stop-color="#5070dd"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".1" y1="0" x2=".8" y2="1">
+      <stop stop-color="#7deaf8"/><stop offset=".46" stop-color="#cbfffb"/><stop offset="1" stop-color="#81baff"/>
+    </linearGradient>
+    <clipPath id="lens"><rect x="20" y="20" width="472" height="472" rx="130"/></clipPath>
+  </defs>
+  <g clip-path="url(#lens)">
+    <rect width="512" height="512" fill="url(#sea)"/>
+    <path d="M0 410Q94 302 260 341T530 221V530H0Z" fill="#83faec" opacity=".22"/>
+    <path d="M0 468C136 260 364 545 512 259V520H0Z" fill="#3434af" opacity=".2"/>
+    <path d="M0 195C144 232 395 146 496 40L474 0H0Z" fill="#c3ffff" opacity=".12"/>
+  </g>
+  <rect x="23" y="23" width="466" height="466" rx="128" stroke="url(#edge)" stroke-width="6" fill="none"/>
+  <g transform="translate(85 82) scale(8.55)">
+    <path d="M1.6 29.8 9.4 9a6.8 6.8 0 0 1 6.5-4.6h4L10 32a4.8 4.8 0 0 1-4.6 3.2 4 4 0 0 1-3.8-5.4Z" fill="white"/>
+    <path d="M10.2 7.5C11.4 5.5 13 4.4 16 4.4c3.9 0 5 2.5 6 6l6.7 22.5a8 8 0 0 1-6.1 2.6c-3.1 0-4.9-2-5.9-5.1L11.8 12c-.6-2.4-1-3.8-1.6-4.5Z" fill="url(#fold)"/>
+    <path d="m20.1 34.9 9.8-27a5.1 5.1 0 0 1 4.8-3.4c3 0 4.8 2.6 3.7 5.5l-7.5 20.4c-1.6 4.2-5.9 6.3-10.8 4.5Z" fill="white"/>
   </g>
 </svg>

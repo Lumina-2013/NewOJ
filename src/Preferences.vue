@@ -88,7 +88,7 @@ const initial = groups.some(([name]) => name === props.start) ? props.start : pr
 const page = ref(initial)
 const shortcuts = computed(() => [
   ['打开设置', 'Ctrl ,'],
-  ['搜索作业或收藏', 'Ctrl K'],
+  ['搜索作业、题库或收藏', 'Ctrl K'],
   ['运行代码', 'Ctrl Enter'],
   ['查找代码', 'Ctrl F'],
   ['排版代码', 'Alt Shift F'],
@@ -116,7 +116,7 @@ const choices = [
       <small>更改自动保存</small>
     </div>
     <section class="pref-body" :key="page">
-      <h3>{{ page }}</h3>
+      <h3 v-if="page !== '全局脚本'">{{ page }}</h3>
       <template v-if="page === '外观'">
         <div class="schemes">
           <button
@@ -315,9 +315,9 @@ const choices = [
           <h4 class="pref-group">文件与数据</h4>
           <div class="pref-card">
             <div class="pref-line">
-              <div>代码文件<small v-if="home">进入一道题目后可导入和导出</small></div>
+              <div>代码文件<small v-if="home">从首页导入会打开本地调试</small></div>
               <div class="actions">
-                <button class="quiet" :disabled="busy || home" @click="emit('import')"><Upload />导入</button
+                <button class="quiet" :disabled="busy" @click="emit('import')"><Upload />导入</button
                 ><button class="quiet" :disabled="home" @click="emit('export')"><Download />导出</button>
               </div>
             </div>
