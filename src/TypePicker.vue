@@ -2,17 +2,20 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { Tags, ChevronDown, Check } from 'lucide-vue-next'
 
-const props = defineProps({ options: Array, active: Boolean })
+const props = defineProps({ options: Array, active: Boolean, loading: Boolean })
 const value = defineModel({ type: String, default: '' })
 const anchor = ref(),
   field = ref(),
   menu = ref(),
   shown = ref(false),
   cursor = ref(-1)
+const columns = ref(1)
 const filter = ref('')
+const displayName = (item) => item.replace(/[\r\n]+/g, ' ')
+const inputValue = computed({ get: () => displayName(value.value), set: (name) => (value.value = name) })
 const choices = computed(() => [
   '',
-  ...props.options.filter((s) => s.toLowerCase().includes(filter.value.trim().toLowerCase())),
+  ...props.options.filter((s) => displayName(s).toLowerCase().includes(filter.value.trim().toLowerCase())),
 ])
 
 // Top-layer popover escapes the sheet's clipping and backdrop filter. Measure
@@ -26,11 +29,12 @@ function place() {
     below = bottom - box.bottom
   if (box.bottom < top || box.top > bottom) return close()
   const up = below < 210 && above > below
-  const width = Math.min(innerWidth - 24, Math.max(242, box.width))
+  columns.value = props.options.length >= 12 && innerWidth >= 560 ? 2 : 1
+  const width = Math.min(innerWidth - 24, Math.max(columns.value === 2 ? 466 : 300, box.width))
   Object.assign(menu.value.style, {
     left: Math.min(innerWidth - width - 12, Math.max(12, box.left)) + 'px',
     width: width + 'px',
-    maxHeight: Math.max(50, Math.min(300, (up ? above : below) - 16)) + 'px',
+    maxHeight: Math.max(50, Math.min(380, (up ? above : below) - 16)) + 'px',
     top: up ? 'auto' : box.bottom + 6 + 'px',
     bottom: up ? innerHeight - box.top + 6 + 'px' : 'auto',
   })
@@ -92,19 +96,21 @@ function key(e) {
     if (shown.value && cursor.value >= 0) pick(choices.value[cursor.value])
     return close()
   }
-  if (!['ArrowDown', 'ArrowUp', 'PageUp', 'PageDown'].includes(e.key)) return
+  const lateral = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+  if (lateral && (columns.value !== 2 || cursor.value < 1 || e.shiftKey || e.ctrlKey)) return
+  if (!lateral && !['ArrowDown', 'ArrowUp', 'PageUp', 'PageDown'].includes(e.key)) return
   e.preventDefault()
   open()
-  const step = e.key.startsWith('Page') ? 6 : 1
-  cursor.value = Math.max(
-    0,
-    Math.min(choices.value.length - 1, cursor.value + (e.key.endsWith('Down') ? step : -step))
-  )
+  const rows = e.key.startsWith('Page') ? Math.max(1, Math.floor(menu.value.clientHeight / 39) - 1) : 1
+  const step = lateral || (cursor.value < 1 && rows === 1) ? 1 : rows * columns.value
+  const forward = e.key.endsWith('Down') || e.key === 'ArrowRight'
+  cursor.value = Math.max(0, Math.min(choices.value.length - 1, cursor.value + (forward ? step : -step)))
   nextTick(() => menu.value?.children[cursor.value]?.scrollIntoView({ block: 'nearest' }))
 }
 watch(() => props.active, close)
 watch(choices, () => {
-  if (cursor.value >= choices.value.length) cursor.value = -1
+  cursor.value = -1
+  if (shown.value) nextTick(place)
 })
 onBeforeUnmount(close)
 </script>
@@ -112,7 +118,7 @@ onBeforeUnmount(close)
   <div ref="anchor" class="find type-query">
     <Tags /><input
       ref="field"
-      v-model="value"
+      v-model="inputValue"
       type="search"
       maxlength="80"
       autocomplete="off"
@@ -138,6 +144,7 @@ onBeforeUnmount(close)
       role="listbox"
       aria-label="可选类型"
       class="type-options"
+      :class="{ wide: columns === 2 }"
       :hidden="!shown"
     >
       <button
@@ -152,7 +159,16 @@ onBeforeUnmount(close)
         @mousedown.prevent
         @click="pick(item)"
       >
-        {{ item || '全部类型' }}<Check v-if="value === item" />
+        <template v-if="i">{{ displayName(item) }}<Check v-if="value === item" /></template>
+        <template v-else
+          >全部类型<span>{{
+            loading
+              ? '正在同步…'
+              : filter.trim()
+                ? '匹配 ' + (choices.length - 1) + ' 项'
+                : options.length + ' 项'
+          }}</span></template
+        >
       </button>
       <small v-if="choices.length === 1">{{
         options.length ? '可直接输入关键词搜索' : '可输入分类关键词'
@@ -183,11 +199,30 @@ onBeforeUnmount(close)
   touch-action: pan-y;
   scrollbar-gutter: stable;
 }
+.type-options.wide:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 4px;
+}
+.type-options button:first-child,
+.type-options small {
+  grid-column: 1/-1;
+}
+.type-options button:first-child {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 3px;
+}
+.type-options button span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
 .type-options button,
 .type-options small {
   display: flex;
   width: 100%;
   justify-content: space-between;
+  border-radius: 8px;
   text-align: left;
   padding: 9px 12px;
   white-space: normal;

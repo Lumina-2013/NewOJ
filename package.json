@@ -1,7 +1,7 @@
 {
   "name": "newoj",
   "productName": "NewOJ",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "面向 LBOJ 题库与比赛作业的本地算法工作台",
   "main": "electron/main.bundle.cjs",
   "author": "周图南",

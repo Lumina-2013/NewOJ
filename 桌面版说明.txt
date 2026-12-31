@@ -1,11 +1,16 @@
 NewOJ 桌面版 · 作者：周图南
 ==========================
 
-安装包位于 release\NewOJ-Setup-1.4.1-x64.exe
+安装包位于 release\NewOJ-Setup-1.4.2-x64.exe
 
 直接双击安装包，按向导选择安装位置即可（默认安装到当前用户目录，无需管理员权限）。
 安装完成后会创建桌面和开始菜单快捷方式，卸载可在 Windows「设置 → 应用」中完成。
 当前安装包未签名，首次运行可能出现 Windows 提示。请核对文件来源和同目录的 SHA-256 校验文件。
+
+1.4.2 更新
+- 题库头图与首页、比赛作业共用交互。悬停或轻点帆船可乘风破浪，滑动画面可切换昼夜。
+- 登录后自动同步学校「来源/分类」目录，无需逐页浏览。宽屏双栏、窄屏单栏，支持输入关键词、触屏、滚轮和键盘选择。
+- 「刷新题库」也会同步分类。目录暂时不可用时可重试，仍可使用已浏览的标签与手动搜索。
 
 1.4.1 更新
 - 题库搜索与随机选题整合到帆船头图中。分类框支持滚动、键盘翻页与筛选。
@@ -94,7 +99,7 @@ NewOJ 桌面版 · 作者：周图南
   npm.cmd ci --ignore-scripts
   npm.cmd run desktop:dist
 
-生成的安装包位于 release\NewOJ-Setup-1.4.1-x64.exe。公开发布前请使用原发布账号运行
+生成的安装包位于 release\NewOJ-Setup-1.4.2-x64.exe。公开发布前请使用原发布账号运行
 npm.cmd run desktop:prepare 生成签名清单，按 README.md 将五个文件发布为稳定版。
 脚本默认使用 npmmirror 镜像下载 Electron 和打包工具；如需官方源，可在运行前自行设置
 ELECTRON_MIRROR 与 ELECTRON_BUILDER_BINARIES_MIRROR 环境变量。

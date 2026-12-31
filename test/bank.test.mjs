@@ -1,9 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bankPath, parseBank } from '../bridge/bank.mjs'
+import { bankPath, parseBank, parseBankTypes } from '../bridge/bank.mjs'
 import { School, submission } from '../bridge/client.mjs'
 import { records, target } from '../bridge/parse.mjs'
 import { bankStatus, createBankCache, filterBank, parseId, byId } from '../src/problemBank.js'
+
+test('分类目录独立读取，保留来源名称，忽略站外、重复、空白和无效链接', async () => {
+  const school = new School()
+  school.request = async (path) => {
+    assert.equal(path, 'category.php')
+    return (
+      '<a href="problemset.php?search=C%2B%2B%26DP">别名</a>' +
+      '<a href="problemset.php?search=树上倍增">树上倍增</a>'.repeat(2) +
+      '<a href="https://example.org/problemset.php?search=other">外部</a>' +
+      '<a href="problemset.php?search=%20">空</a><a href="problemset.php?search=X%00Y">空</a>'
+    )
+  }
+  assert.deepEqual(await school.execute('bankTypes', {}), ['C++&DP', '树上倍增'])
+  assert.throws(() => parseBankTypes('<p>登录</p>'), /分类目录/)
+  const [multiline] = parseBankTypes('<a href="problemset.php?search=DP%0A2024">DP 2024</a>')
+  assert.equal(bankPath({ search: multiline }), 'problemset.php?page=1&search=DP%0A2024')
+})
 
 test('题号直达、旧列表和评测结果合并时不丢失已知状态', () => {
   assert.equal(bankStatus('ac', 'failed'), 'ac')

@@ -46,6 +46,7 @@ const ACTIONS = new Set([
   'profile',
   'contests',
   'bank',
+  'bankTypes',
   'questions',
   'progress',
   'rankings',

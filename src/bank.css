@@ -14,96 +14,12 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-/* Keep the whole mast and the waterline in the crop. */
-.bank-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  border-radius: 22px;
-  background: linear-gradient(115deg, #e4f6ff, #98d8ff);
-  margin-bottom: 18px;
-  min-height: clamp(180px, 15.8vw, 238px);
-  box-shadow: var(--depth);
-}
-.bank-hero img {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  height: 100%;
-  width: 74%;
-  object-fit: cover;
-  object-position: 67% 43%;
-  transform: translateY(-50%);
-  z-index: -2;
-  mask-image: linear-gradient(90deg, transparent, #000 32%);
-}
-.bank-hero:before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(102deg, #ebf8fffa 3%, #d4eeffad 28%, transparent 64%);
-}
-.dark .bank-hero {
-  background: #0d243f;
-}
-.dark .bank-hero:before {
-  background: linear-gradient(105deg, #0e2644 17%, #123c6540 41%, transparent 63%);
-}
-.bank-tools {
-  margin: 22px 4%;
-  width: min(44%, 520px);
-  display: grid;
-  gap: 17px;
-}
-.bank-actions {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-.bank-actions .quiet {
-  color: #184765;
-}
-.dark .bank-actions .quiet {
-  color: #ecf7ff;
-}
-.app .bank-hero .bank-query {
-  height: 49px;
-  flex: none;
-  background: var(--sheet);
-  border: 1px solid var(--rim);
-  border-radius: 14px;
-  box-shadow: 0 3px 14px #25577a11;
-  padding: 0 15px;
-}
-.app .bank-hero .bank-query:focus-within {
-  border-color: var(--brand);
-}
-.bank-query input {
-  font-size: 15px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .bank-hero.sailing img {
-    animation: sea-drift 15s ease-in-out infinite;
-  }
-  @keyframes sea-drift {
-    0%,
-    100% {
-      transform: translateY(-50%) scale(1.012);
-    }
-    50% {
-      transform: translate(-0.4%, -50.5%) scale(1.038);
-    }
-  }
-}
 .hub .bank-sheet {
   padding-block: var(--edge) 0;
 }
 .bank-filters {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(150px, 23%) minmax(130px, 20%) auto;
+  grid-template-columns: minmax(230px, 1fr) minmax(158px, 24%) minmax(128px, 15%) minmax(116px, 14%) auto;
   align-items: center;
   gap: 10px;
 }
@@ -299,12 +215,11 @@
   opacity: 0.6;
 }
 @media (max-width: 920px) {
-  .bank-tools {
-    width: 50%;
+  .bank-filters {
+    grid-template-columns: minmax(170px, 1fr) minmax(136px, 24%) minmax(118px, 21%) auto;
   }
-  .bank-hero img {
-    width: 87%;
-    object-position: 50% 49%;
+  .bank-query {
+    grid-column: 1 / -1;
   }
   .bank-rate > i {
     display: none;
@@ -318,42 +233,6 @@
   }
 }
 @media (max-width: 650px) {
-  .bank-hero {
-    min-height: 190px;
-    align-items: flex-end;
-    border-radius: 17px;
-    margin-bottom: 12px;
-  }
-  .bank-hero img {
-    width: 100%;
-    mask-image: none;
-    object-position: 67% 50%;
-  }
-  .bank-tools {
-    width: 92%;
-    margin: 14px 4%;
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 10px;
-  }
-  .app .bank-hero .bank-query {
-    height: 41px;
-  }
-  .bank-actions {
-    align-self: flex-start;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-  .app .bank-actions button {
-    min-height: 32px;
-    padding: 0 10px;
-    font-size: 12px;
-  }
-  .app .bank-actions .quiet {
-    background: var(--sheet);
-    color: var(--body);
-  }
   .bank-filters {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 7px;
@@ -363,7 +242,7 @@
   }
   .bank-filters .icon {
     grid-column: 3;
-    grid-row: 2;
+    grid-row: 3;
   }
   .bank-filters select {
     padding-inline: 5px;

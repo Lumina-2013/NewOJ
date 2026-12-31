@@ -30,6 +30,8 @@ module.exports = async function exerciseBank() {
     const action = url.split('/').pop(),
       params = JSON.parse(options.body)
     calls.push({ action, params })
+    if (action === 'bankTypes')
+      return Response.json(['数组', '排序', ...Array.from({ length: 180 }, (_, i) => '专项 ' + i)])
     if (action === 'bank') {
       const items = [18, 44, 84, null].map((rate, i) => {
         const id = String(3000 + 4 * params.page + i)
@@ -64,7 +66,18 @@ module.exports = async function exerciseBank() {
   }
   await click('.home-nav button:nth-child(3)')
   await wait(() => all('.bank-title').length === 4)
+  assert(find('.bank-page .landscape .sail-hit'), 'Missing sail')
+  await click('.bank-page .sky-mode button:last-child')
+  assert(find('.bank-page .landscape.night'), 'Bank night mode')
+  await click('.bank-page .sky-mode button:first-of-type')
+  await click('.bank-page .sail-hit')
+  await wait(() => find('.bank-page .sail-layer').getContext('2d').getImageData(420, 310, 1, 1).data[3] > 0)
   await click('.type-query input')
+  await wait(() => all('#type-options button').length === 183)
+  assert(calls.filter((c) => c.action === 'bank').length === 1, 'Must not scan to discover categories')
+  await set('.type-query input', '专项 179')
+  assert(all('#type-options button').length === 2, 'Filter topics outside the current page')
+  await set('.type-query input', '')
   const typeField = find('.type-query input')
   assert(find('#type-options').clientHeight > 0, 'Category menu is not visible')
   for (const key of ['ArrowDown', 'ArrowDown', 'Enter'])

@@ -183,8 +183,8 @@
   width: calc(540 / 2172 * 100%);
   height: calc(132 / 724 * 100%);
 }
-.hub .landscape button:is(.cat-hit, .train-hit, .balloon),
-.hub .landscape button:is(.cat-hit, .train-hit, .balloon):hover:not(:disabled) {
+.hub .landscape button:is(.sail-hit, .cat-hit, .train-hit, .balloon),
+.hub .landscape button:is(.sail-hit, .cat-hit, .train-hit, .balloon):hover:not(:disabled) {
   display: block;
   position: absolute;
   pointer-events: auto;
@@ -195,6 +195,21 @@
   color: inherit;
   border-radius: 45%;
   -webkit-user-drag: none;
+}
+.paint .sail-layer {
+  position: absolute;
+  pointer-events: none;
+  left: calc(1080 / 2172 * 100%);
+  top: calc(96 / 724 * 100%);
+  width: calc(780 / 2172 * 100%);
+  height: calc(490 / 724 * 100%);
+}
+.hub .landscape button.sail-hit {
+  left: 56%;
+  width: 21%;
+  top: 24%;
+  height: 50%;
+  cursor: pointer;
 }
 .hub .landscape button.cat-hit {
   left: 73.6%;
@@ -217,7 +232,7 @@
   left: 59.9%;
   width: 13.4%;
 }
-.hub .landscape button:is(.cat-hit, .train-hit):active {
+.hub .landscape button:is(.sail-hit, .cat-hit, .train-hit):active {
   transform: none;
 }
 .hub .landscape button.balloon {
@@ -234,7 +249,7 @@
 .hub .landscape button.balloon:active {
   cursor: grabbing;
 }
-.hub .landscape button:is(.balloon, .cat-hit, .train-hit):focus-visible {
+.hub .landscape button:is(.balloon, .sail-hit, .cat-hit, .train-hit):focus-visible {
   outline: 2px solid white;
   box-shadow: 0 0 0 4px #21488399;
 }

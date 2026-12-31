@@ -16,9 +16,27 @@ function linkParams(link, endpoint) {
 export function bankPath({ page = 1, search = '' } = {}) {
   if (!/^[1-9]\d{0,3}$/.test(String(page)) || !['string', 'number'].includes(typeof page))
     throw Error('题库页码无效。')
-  if (typeof search !== 'string' || search.length > 80 || /[\u0000-\u001f]/.test(search))
+  if (
+    typeof search !== 'string' ||
+    search.length > 80 ||
+    /[\u0000-\u0009\u000b\u000c\u000e-\u001f]/.test(search)
+  )
     throw Error('请缩短题名或分类关键词。')
   return 'problemset.php?' + new URLSearchParams({ page: String(page), search: search.trim() })
+}
+
+// category.php lists sources and topics independently of the current page.
+// Keep embedded line breaks (URLSearchParams escapes them) and the actual search parameter, including encoded + and & in topic names.
+export function parseBankTypes(html) {
+  const $ = load(html)
+  const names = new Set()
+  $('a[href*="problemset.php?"]').each((_, el) => {
+    const value = linkParams($(el), 'problemset.php').get('search')?.trim()
+    if (value && value.length <= 80 && !/[\u0000-\u0009\u000b\u000c\u000e-\u001f\ufffd]/.test(value))
+      names.add(value)
+  })
+  if (!names.size) throw Error('学校未返回可识别的分类目录。')
+  return [...names]
 }
 
 function state(cell) {

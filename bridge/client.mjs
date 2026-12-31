@@ -1,7 +1,7 @@
 import { load } from 'cheerio'
 import { loginIssue, loginPage, accountState } from './login.mjs'
 import { rankPath, parseRankings } from './rankings.mjs'
-import { bankPath, parseBank } from './bank.mjs'
+import { bankPath, parseBank, parseBankTypes } from './bank.mjs'
 import { createHash } from 'node:crypto'
 import {
   base,
@@ -249,6 +249,8 @@ export class School {
     switch (action) {
       case 'profile':
         return profile(await this.request('userinfo.php?user=' + encodeURIComponent(this.user)))
+      case 'bankTypes':
+        return parseBankTypes(await this.request('category.php'))
       case 'bank':
         return parseBank(await this.request(bankPath(p)))
       case 'contests':

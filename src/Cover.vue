@@ -5,8 +5,14 @@ import { read, write } from './session'
 import { createMotion } from './sceneMotion'
 import { skyLevel, clamp } from './sceneGeometry'
 
-const props = defineProps({ contest: Boolean, dark: Boolean, active: Boolean, motion: Boolean })
-const key = props.contest ? 'sky-valley' : 'sky-coast'
+const props = defineProps({
+  contest: Boolean,
+  sailing: Boolean,
+  dark: Boolean,
+  active: Boolean,
+  motion: Boolean,
+})
+const key = props.sailing ? 'sky-sailing' : props.contest ? 'sky-valley' : 'sky-coast'
 const saved = read(key, null)
 const night = ref(saved?.theme === props.dark ? !!saved.night : props.dark)
 const scene = ref(null),
@@ -17,7 +23,11 @@ const reacting = ref(false),
   dragging = ref(false),
   visited = ref(props.active)
 const base = import.meta.env.BASE_URL
-const scenes = props.contest ? ['valley', 'aurora'] : ['coast', 'moonsea']
+const scenes = props.sailing
+  ? ['sailing', 'sailing-night']
+  : props.contest
+    ? ['valley', 'aurora']
+    : ['coast', 'moonsea']
 let motion, timer
 let swipe = null,
   ignoreClick = false
@@ -115,6 +125,7 @@ onMounted(() => {
     root: scene.value,
     plate: plate.value,
     ship: ship.value,
+    sailing: props.sailing,
     canvas: canvas.value,
     night: () => night.value,
     react,
@@ -133,8 +144,8 @@ onBeforeUnmount(() => {
   <section
     ref="scene"
     class="landscape"
-    :class="{ sunset: contest, night, 'in-view': active, reacting, dragging }"
-    :aria-label="contest ? '山谷热气球' : '海岸与橘猫'"
+    :class="{ sunset: contest, sailing, night, 'in-view': active, reacting, dragging }"
+    :aria-label="sailing ? '远帆与灯塔' : contest ? '山谷热气球' : '海岸与橘猫'"
     @pointerdown="beginSweep"
     @pointermove="onMove"
     @pointerup="endSweep"
@@ -159,7 +170,8 @@ onBeforeUnmount(() => {
             draggable="false"
             alt=""
           />
-          <template v-if="!contest">
+          <template v-if="sailing"><canvas class="sail-layer" width="780" height="490"></canvas></template>
+          <template v-else-if="!contest">
             <canvas class="rail-layer" width="540" height="132"></canvas>
             <canvas class="cat-layer" width="570" height="420"></canvas>
           </template>
@@ -167,11 +179,17 @@ onBeforeUnmount(() => {
       </template>
       <template v-if="!contest">
         <button
-          v-for="subject in ['cat', 'train']"
+          v-for="subject in sailing ? ['sail'] : ['cat', 'train']"
           :key="subject"
           :class="subject + '-hit'"
           type="button"
-          :aria-label="subject === 'cat' ? '让橘猫的围巾随风飘动' : '让列车驶向橘猫，从村庄开回'"
+          :aria-label="
+            sailing
+              ? '扬帆乘风，掀起浪花'
+              : subject === 'cat'
+                ? '让橘猫的围巾随风飘动'
+                : '让列车驶向橘猫，从村庄开回'
+          "
           @pointerenter="hover(subject, $event, true)"
           @pointerleave="hover(subject, $event, false)"
           @pointercancel="hover(subject, $event, false)"

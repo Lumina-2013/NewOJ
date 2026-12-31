@@ -1,13 +1,14 @@
+import { sailingMotion } from './sailingMotion'
 import { coastMotion } from './coastMotion'
 import { balloonSize, clamp, flightBounds, framing, spring } from './sceneGeometry'
 import { sceneEffects } from './sceneEffects'
 
 // Keep high-frequency transforms outside Vue's reactive tree. At rest only the
 // ambient details and idle balloon run, at a lower frame rate.
-export function createMotion({ root, plate, ship, canvas, night, react, dragging }) {
+export function createMotion({ root, plate, ship, sailing, canvas, night, react, dragging }) {
   const mountain = !!ship
-  const coast = mountain ? null : coastMotion(plate)
-  const fx = sceneEffects(canvas, mountain)
+  const subject = mountain ? null : sailing ? sailingMotion(plate) : coastMotion(plate)
+  const fx = sceneEffects(canvas, mountain, sailing)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let w = 0,
     h = 0,
@@ -57,7 +58,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
     if (w !== size.width || h !== size.height) fx.clear()
     w = size.width
     h = size.height
-    view = framing(w, h, mountain)
+    view = framing(w, h, mountain, sailing)
     plate.style.width = view.width + 'px'
     plate.style.height = view.height + 'px'
     moveBackdrop()
@@ -88,7 +89,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
   function draw(now) {
     if (!running) return
     request = requestAnimationFrame(draw)
-    if (now > moveUntil && !grab && !fx.active && !coast?.active && now - last < 1000 / 34) return
+    if (now > moveUntil && !grab && !fx.active && !subject?.active && now - last < 1000 / 34) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     clock += dt
@@ -101,7 +102,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
       moveBackdrop()
     }
     if (ship) fly(dt)
-    coast?.step(dt)
+    subject?.step(dt)
     fx.paint(art(), w, h, clock, dt, night())
   }
   function startOrStop() {
@@ -114,7 +115,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
     } else {
       cancelAnimationFrame(request)
       fx.clear()
-      coast?.stop()
+      subject?.stop()
       rest()
       endDrag()
       panX = panY = 0
@@ -184,10 +185,10 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
     fx.touch(px, py, (px - x) / width, (py - y) / height, night(), w)
   }
   function hold(name, kind, value) {
-    if (running) coast?.hold(name, kind, value)
+    if (running) subject?.hold(name, kind, value)
   }
   function pulse(name) {
-    if (running) coast?.pulse(name)
+    if (running) subject?.pulse(name)
   }
   function beginDrag(e) {
     if (e.button !== 0 || grab || !view || !e.isPrimary) return
@@ -268,7 +269,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
       active = false
       endDrag()
       startOrStop()
-      coast?.destroy()
+      subject?.destroy()
       resize.disconnect()
       intersection.disconnect()
       reduced.removeEventListener('change', startOrStop)

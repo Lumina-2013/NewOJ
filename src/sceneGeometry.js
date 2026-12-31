@@ -1,14 +1,14 @@
 // The illustration, its alternate poses and its hit target share one 3:1 coordinate system.
 export const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
 
-export function framing(w, h, mountain) {
+export function framing(w, h, mountain, sailing = false) {
   const width = Math.max(w + 24, 3 * (h + 18))
   const height = width / 3
   const narrow = w < h * 3
   return {
     width,
     height,
-    x: (w - width) * (narrow ? (mountain ? 0.57 : 0.72) : 0.5),
+    x: (w - width) * (narrow ? (mountain ? 0.57 : sailing ? 0.61 : 0.72) : 0.5),
     y: (h - height) * (mountain ? 0.47 : 0.435),
   }
 }
@@ -44,7 +44,8 @@ export function spring(pos, speed, rest, dt, tension, drag) {
   return [pos + nextSpeed * dt, nextSpeed]
 }
 
-export function isWater(u, v, mountain) {
+export function isWater(u, v, mountain, sailing = false) {
+  if (sailing) return v > (u > 0.56 && u < 0.77 ? 0.74 : u > 0.77 ? 0.69 : 0.65)
   if (mountain) return v > 0.733 && v < 0.89 && u > 0.48 && u < 0.66
   return (v > 0.645 && u < 0.38) || (v > 0.755 && u < 0.48) || (v > 0.83 && u < 0.545)
 }

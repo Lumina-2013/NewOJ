@@ -1,4 +1,4 @@
-// Both illustrations are painted at 2172 × 724. Keep the current in the
+// All illustrations are painted at 2172 × 724. Keep the current in the
 // same coordinates as the shoreline so it follows parallax, zoom and cropping.
 // Closed subpaths are dry areas (boats, rocks and islands).
 const coast =
@@ -6,6 +6,7 @@ const coast =
   'M569 467H595V478H569Z M694 467H744V503H694Z M807 467H855V480H807Z' +
   'M1099 610Q1133 554 1182 603L1210 612L1189 622L1051 620L1057 610Z' +
   'M860 677Q908 643 961 670L965 681Z M997 676Q1042 637 1085 670L1076 680Z'
+const sea = 'M0 473H1210L1300 538H1680L1690 498H2172V724H0Z'
 const lake =
   'M1068 542L1280 530L1475 521L1407 536L1353 541L1300 555L1354 560L1470 564L1410 582L1607 590L1563 636L1471 650L1458 600L1429 647L1410 612L1388 656L1350 665L1334 640L1326 665L1246 667L1147 678L1071 691L1031 694L1023 678L1009 698L879 676L1050 646L1000 608L1234 582L1170 569Z'
 const { sin, cos, PI } = Math
@@ -14,11 +15,11 @@ const frac = (x) => x - Math.floor(x)
 
 // Travel expressed in painting pixels. The nearer crests are wider and
 // faster. Only the small luminous tips change brightness at a high rate.
-export function waveAt(layer, t, mountain) {
+export function waveAt(layer, t, mountain, sailing = false) {
   const { depth, seed, offset } = layer
   const travel = frac(offset + t * (0.024 + depth * 0.036))
   const phase = seed + t * (1.13 + depth * 0.92)
-  const x = mountain ? 1570 - 650 * travel : 235 + 1110 * travel
+  const x = sailing ? 540 + 1670 * travel : mountain ? 1570 - 650 * travel : 235 + 1110 * travel
   const y =
     (mountain ? 524 + depth * 172 : 465 + depth * 258) +
     (2 + depth * 8) * sin(phase * 0.63 + x * 0.009) +
@@ -29,8 +30,8 @@ export function waveAt(layer, t, mountain) {
   return { x, y, bend, fade, phase }
 }
 
-export function water(mountain) {
-  const mask = new Path2D(mountain ? lake : coast)
+export function water(mountain, sailing = false) {
+  const mask = new Path2D(sailing ? sea : mountain ? lake : coast)
   const rows = Array.from({ length: mountain ? 85 : 156 }, (_, i) => ({
     offset: frac(0.273 + i * 0.6180339),
     seed: i * 2.438,
@@ -46,7 +47,7 @@ export function water(mountain) {
     ctx.fill()
   }
   return function draw(ctx, art, t, night) {
-    const sun = mountain ? 1244 : night ? 826 : 770
+    const sun = sailing ? (night ? 1195 : 940) : mountain ? 1244 : night ? 826 : 770
     const ice = mountain ? (night ? '#7effff' : '#fff3cd') : night ? '#77d2ff' : '#e6ffff'
     const deep = mountain ? (night ? '#16419a' : '#47649c') : night ? '#06193d' : '#066490'
     ctx.save()
@@ -54,7 +55,7 @@ export function water(mountain) {
     ctx.scale(art.width / 2172, art.height / 724)
     ctx.clip(mask, 'evenodd')
     for (const row of rows) {
-      const { x, y, bend, fade, phase } = waveAt(row, t, mountain)
+      const { x, y, bend, fade, phase } = waveAt(row, t, mountain, sailing)
       const strength = (0.5 + 0.5 * sin(phase + x * 0.017)) ** 2
       const size = (0.42 + row.depth) * (0.8 + 0.23 * cos(phase * 0.82))
       const r = row.length * size,

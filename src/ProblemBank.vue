@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleDashed,
+  Compass,
   Dices,
   Layers3,
   LoaderCircle,
@@ -21,11 +22,9 @@ import { bankTask, bankStatus, createBankCache, filterBank, parseId, perPage, ra
 import { idOf, sampleRows } from './library'
 import { statusNames } from './progress'
 import { letter } from './session'
+import Cover from './Cover.vue'
 import TypePicker from './TypePicker.vue'
 import './bank.css'
-const sailing = computed(
-  () => import.meta.env.BASE_URL + (props.dark ? 'sailing-night.webp' : 'sailing.webp')
-)
 
 const props = defineProps(['api', 'active', 'motion', 'dark', 'user', 'progress', 'favorites', 'loading'])
 const emit = defineEmits(['login', 'favorite', 'solve', 'demo'])
@@ -51,8 +50,31 @@ const id = computed(() => parseId(query.value))
 const sourceSearch = computed(() => tag.value.trim() || (id.value ? '' : query.value.trim()))
 const cache = createBankCache((params) => props.api('bank', params))
 const types = ref([])
+const catalogue = shallowRef([])
+const catalogState = ref('idle')
+let catalogRequest = 0
+// Load once per account, independently of pagination or filters. Old local
+// bridges can still search by hand or use topics from visited pages.
+async function syncTypes() {
+  if (!props.user || catalogState.value === 'loading') return
+  const request = ++catalogRequest
+  catalogState.value = 'loading'
+  try {
+    const names = await props.api('bankTypes')
+    if (request !== catalogRequest) return
+    if (!Array.isArray(names) || !names.length) throw Error('分类目录为空')
+    catalogue.value = names
+    catalogState.value = 'ready'
+  } catch {
+    if (request === catalogRequest) catalogState.value = 'failed'
+  }
+}
+function refresh() {
+  syncTypes()
+  loadPage(current.value, true)
+}
 const knownTags = computed(() => [
-  ...new Set([...types.value, ...(!props.user ? sampleRows.map((r) => r.topic) : [])]),
+  ...new Set([...catalogue.value, ...types.value, ...(!props.user ? sampleRows.map((r) => r.topic) : [])]),
 ])
 const sample = sampleRows.map((row) => ({ ...row, id: letter(row.index), tags: [row.topic], rate: null }))
 const starred = computed(() => new Set(props.favorites.map(idOf)))
@@ -229,6 +251,9 @@ watch(
     clear()
     resetScan()
     loadedKey = null
+    ++catalogRequest
+    catalogState.value = 'idle'
+    catalogue.value = []
     types.value = pageItems.value = []
     current.value = pages.value = jump.value = 1
     error.value = ''
@@ -239,6 +264,7 @@ watch(
   [() => props.active, () => props.user],
   ([active, user]) => {
     if (!active || !user) return stop()
+    if (['idle', 'failed'].includes(catalogState.value)) syncTypes()
     if (loadedKey !== sourceSearch.value) loadPage()
   },
   { immediate: true }
@@ -247,9 +273,21 @@ watch(
 <template>
   <div class="home-scroll bank-page" ref="scroller" role="main" aria-label="题库">
     <div class="hub" :class="{ 'in-view': active }">
-      <section class="bank-hero" aria-label="题库检索" :class="{ sailing: active && motion }">
-        <img v-if="active" :src="sailing" alt="" draggable="false" />
-        <div class="bank-tools">
+      <Cover sailing :dark="dark" :active="active" :motion="motion">
+        <div class="eyebrow"><Compass />LBOJ · 自由练习</div>
+        <h1>探索题库</h1>
+        <div class="actions">
+          <button class="go" :disabled="loading || !rows.length || pending" @click="random">
+            随机一题<Dices />
+          </button>
+          <button v-if="!user" class="sub-go" @click="emit('login')">登录同步<ArrowRight /></button>
+          <button v-else class="sub-go" title="刷新题库" :disabled="pending" @click="refresh">
+            <RefreshCw :class="{ spin: pending }" />刷新题库
+          </button>
+        </div>
+      </Cover>
+      <section class="paper bank-sheet">
+        <div class="bank-filters">
           <form class="find bank-query" @submit.prevent="find">
             <Search /><input
               type="search"
@@ -265,26 +303,12 @@ watch(
             <kbd v-else-if="!query">Ctrl K</kbd>
           </form>
 
-          <div class="bank-actions">
-            <button class="primary" :disabled="loading || !rows.length || pending" @click="random">
-              <Dices />随机一题
-            </button>
-            <button v-if="!user" class="quiet" @click="emit('login')">登录同步题库<ArrowRight /></button>
-            <button
-              v-else
-              class="quiet"
-              title="刷新题库"
-              :disabled="pending"
-              @click="loadPage(current, true)"
-            >
-              <RefreshCw :class="{ spin: pending }" />刷新
-            </button>
-          </div>
-        </div>
-      </section>
-      <section class="paper bank-sheet">
-        <div class="bank-filters">
-          <TypePicker v-model="tag" :options="knownTags" :active="active" />
+          <TypePicker
+            v-model="tag"
+            :options="knownTags"
+            :active="active"
+            :loading="catalogState === 'loading'"
+          />
           <select v-model="rate" aria-label="通过率" :disabled="!user">
             <option v-for="r in rates" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
@@ -305,6 +329,14 @@ watch(
               {{ rows.length }} 题</template
             >
           </span>
+          <button
+            v-if="catalogState === 'failed'"
+            class="quiet"
+            @click="syncTypes"
+            title="请确认桌面版或连接服务已更新到 1.4.2 及以上"
+          >
+            <RefreshCw />分类同步失败，重试
+          </button>
           <template v-if="user && (pages > 1 || across) && !id">
             <button
               v-if="!across"

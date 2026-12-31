@@ -8,12 +8,12 @@ const rand = (lo, hi) => lo + Math.random() * (hi - lo)
 const spark = 'M0 -5 Q.5 -.6 4 0 Q.5 .6 0 5 Q-.5 .6 -4 0 Q-.5 -.6 0 -5Z'
 
 // All animated details are drawn independently of the painted landscape, in CSS pixels.
-export function sceneEffects(canvas, mountain) {
+export function sceneEffects(canvas, mountain, sailing) {
   const ctx = canvas.getContext('2d')
   const pool = []
   const starShape = new Path2D(spark)
   const ribbon = wind(ctx, mountain)
-  const currents = water(mountain)
+  const currents = water(mountain, sailing)
   const dust = Array.from({ length: 28 }, (_, i) => ({
     u: rand(0.21, 1),
     v: rand(0.05, 0.41),
@@ -54,7 +54,7 @@ export function sceneEffects(canvas, mountain) {
       })
   }
   function touch(x, y, u, v, night, w) {
-    if (isWater(u, v, mountain)) {
+    if (isWater(u, v, mountain, sailing)) {
       for (let i = 0; i < 3; i++) push('ring', x, y, 1.5, { age: -i * 0.2 })
       for (let i = 0; i < 7; i++) push('drop', x, y, 0.62, { dx: rand(-25, 25), dy: rand(-26, -9) })
     } else if (night) meteors(x, y)
@@ -99,6 +99,29 @@ export function sceneEffects(canvas, mountain) {
     const { x, y, width: W, height: H } = art
     ctx.save()
     ctx.translate(x, y)
+    if (sailing && dusk > 0.02) {
+      ctx.save()
+      ctx.translate(W * (1979 / 2172), H * (132 / 724))
+      ctx.rotate(-0.18 + 0.22 * sin(t * 0.76))
+      const length = W * 0.35
+      const beam = ctx.createLinearGradient(0, 0, -length, 0)
+      beam.addColorStop(0, '#fff6c0')
+      beam.addColorStop(1, '#ffe4ac00')
+      ctx.fillStyle = beam
+      ctx.globalCompositeOperation = 'screen'
+      for (let i = 1; i <= 6; i++) {
+        ctx.globalAlpha = dusk * (0.055 + 0.021 * sin(t * 0.76))
+        ctx.beginPath()
+        ctx.moveTo(0, -2)
+        ctx.lineTo(-length, -length * 0.022 * i)
+        ctx.lineTo(-length, length * 0.022 * i)
+        ctx.lineTo(0, 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = dusk * 0.86
+      light(0, 0, 20 + 6 * sin(t * 0.76))
+      ctx.restore()
+    }
     if (mountain && dusk > 0.025) {
       ctx.globalCompositeOperation = 'screen'
       for (let i = 0; i < 3; i++) {
@@ -150,7 +173,7 @@ export function sceneEffects(canvas, mountain) {
         )
       }
     }
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; !sailing && i < 14; i++) {
       const z = (t * (0.036 + 0.004 * (i % 4)) + i * 0.618) % 1
       const px = W * (1.02 - z * (mountain ? 0.54 : 0.43)) + 15 * Math.sin(i * 3 + t)
       const py = H * (0.43 + 0.55 * z + 0.19 * Math.sin(i * 4.6)) + 13 * Math.sin(i + t * 1.4)
@@ -203,7 +226,7 @@ export function sceneEffects(canvas, mountain) {
         ctx.globalAlpha = pulse * 0.89
         glint(x, y, s, '#edffff')
       }
-      if (i % 2 === 0) {
+      if (!sailing && i % 2 === 0) {
         const px = w * (0.43 + 0.56 * ((i * 0.137 + t * 0.009) % 1)) + 10 * cos(t * 0.98 + seed)
         const py = h * (0.77 + cos(seed) * 0.17) + 13 * sin(t * 0.74 + seed)
         ctx.globalAlpha = 0.76 * (0.5 + 0.5 * sin(t * 1.36 + seed))
