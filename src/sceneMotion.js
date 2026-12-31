@@ -215,10 +215,7 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
     skipClick = true
     if (e?.type === 'pointerup') {
       if (e.timeStamp - done.last > 60) vx = vy = 0
-      if (running) {
-        moveUntil = performance.now() + 2500
-        fx.fire(x, y + box.height * 0.27)
-      }
+      if (running) moveUntil = performance.now() + 2500
       react()
     }
   }
@@ -234,7 +231,6 @@ export function createMotion({ root, plate, ship, canvas, night, react, dragging
       vx = -Math.min(165, w * 0.17)
       vy = -84
       moveUntil = performance.now() + 4500
-      fx.fire(x, y + box.height * 0.27)
     }
     react()
   }

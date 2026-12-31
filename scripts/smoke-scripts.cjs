@@ -123,7 +123,7 @@ async function run(win) {
       'node',
       '// ==UserScript==\n// @match ' +
         local +
-        '*\n// ==/UserScript==\nGM_setValue("test", "WEB-OK"); GM_log(GM_getValue("test","no"))',
+        '*\n// ==/UserScript==\nGM_setValue("test", "WEB-OK"); GM_registerMenuCommand("test",()=>GM_log("MENU-OK")); GM_log(GM_getValue("test","no"))',
       'WEB-OK',
     ],
   ]
@@ -146,6 +146,15 @@ async function run(win) {
         'window.newojDesktop.listScripts().then(r=>r.scripts[0]?.status.log.includes("' + marker + '"))'
       )
       assert.equal((await call('getScript', added.id)).script.status.state, 'running')
+      if (marker === 'WEB-OK') {
+        const view = require('electron')
+          .BrowserWindow.getAllWindows()
+          .find((b) => b.webContents.getURL() === local)
+        assert.ok(view)
+        assert.equal(await view.webContents.executeJavaScript('typeof window.__newojUserScript'), 'undefined')
+        view.webContents.send('newoj:script-command', 1)
+        await wait('window.newojDesktop.listScripts().then(r=>r.scripts[0]?.status.log.includes("MENU-OK"))')
+      }
       console.log(marker)
     } finally {
       assert.ok((await call('toggleScript', added.id, false)).ok)

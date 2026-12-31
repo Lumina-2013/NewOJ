@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('newojDesktop', {
   setAutoLogin: (enabled) => ipcRenderer.invoke('newoj:set-auto-login', !!enabled),
   loginWithSaved: () => ipcRenderer.invoke('newoj:login-with-saved'),
   installUpdate: () => ipcRenderer.invoke('newoj:install-update'),
+  openScriptPage: (id) => ipcRenderer.invoke('newoj:script-page', id),
   listScripts: () => ipcRenderer.invoke('newoj:scripts-list'),
   getScript: (id) => ipcRenderer.invoke('newoj:scripts-get', id),
   saveScript: (script) => ipcRenderer.invoke('newoj:scripts-save', script),

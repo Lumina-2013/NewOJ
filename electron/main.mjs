@@ -33,6 +33,7 @@ import {
   scriptExtension,
   scriptKindFromName,
 } from './scripts.mjs'
+import { scriptWindow, executeScript, askText } from './script-window.mjs'
 import { isUserscript, parseUserscript, userscriptUrls } from './userscripts.mjs'
 import { School } from '../bridge/client.mjs'
 
@@ -219,7 +220,9 @@ function boot() {
   function isTrusted(event) {
     try {
       const sender = new URL(event.senderFrame?.url || '')
-      return sender.protocol === SCHEME + ':' && sender.host === HOST
+      return (
+        event.sender === mainWindow?.webContents && sender.protocol === SCHEME + ':' && sender.host === HOST
+      )
     } catch {
       return false
     }
@@ -1194,8 +1197,8 @@ function boot() {
       'window.GM_setValue=function(k,v){bridge.gmSetValue(String(k),v);};' +
       'window.GM_deleteValue=function(k){bridge.gmDeleteValue(String(k));};' +
       'window.GM_listValues=function(){return bridge.gmListValues()||[];};' +
-      'window.GM_registerMenuCommand=function(n){return bridge.gmRegisterMenu(String(n));};' +
-      'window.GM_unregisterMenuCommand=function(){};' +
+      'window.GM_registerMenuCommand=bridge.gmRegisterMenu;window.onurlchange=null;window.prompt=bridge.prompt;' +
+      'window.GM_unregisterMenuCommand=bridge.gmUnregisterMenu;' +
       'window.GM_openInTab=function(u){bridge.gmOpenInTab(String(u));return{closed:false,close:function(){}};};' +
       'window.GM_notification=function(o){bridge.gmNotification(typeof o==="string"?{text:o}:(o||{}));};' +
       'window.GM_setClipboard=function(t){bridge.gmSetClipboard(String(t));};' +
@@ -1256,6 +1259,7 @@ function boot() {
           icon: windowIcon,
           webPreferences: {
             preload: userscriptPreloadPath,
+            partition: 'newoj-script-' + script.id,
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -1271,7 +1275,11 @@ function boot() {
       }
       const wcId = win.webContents.id
       rt.windows.push(win)
-      userscriptSenders.set(wcId, script.id)
+      const browser = scriptWindow(win, meta, url, (text) => logLine(rt, text))
+      const connection = { scriptId: script.id, browser, ready: false }
+      userscriptSenders.set(wcId, connection)
+      win.webContents.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
+      win.webContents.session.setPermissionCheckHandler(() => false)
       let injected = false
       let counted = false
       const failOnce = (reason) => {
@@ -1281,18 +1289,18 @@ function boot() {
         logLine(rt, '无法打开 ' + url + '：' + reason)
         allFailed()
       }
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       win.webContents.on('did-navigate', () => {
         injected = false
+        connection.ready = false
       })
       win.webContents.on('dom-ready', () => {
         if (win.isDestroyed() || rt.stopRequested || scriptRuntimes.get(script.id) !== rt) return
-        if (injected) return
-        const code = buildUserscriptShim(script) + '\n' + script.code
-        win.webContents
-          .executeJavaScript(code, true)
+        if (injected || !browser.allowed(win.webContents.getURL())) return
+        const code = buildUserscriptShim(script) + '\n' + script.code + '\n;void 0'
+        executeScript(win.webContents, code)
           .then(() => {
             if (rt.stopRequested || scriptRuntimes.get(script.id) !== rt) return
+            connection.ready = true
             injected = true
             counted = true
             ok++
@@ -1632,9 +1640,28 @@ function boot() {
   }
 
   function registerIpc() {
+    ipcMain.handle('newoj:script-page', (event, id) => {
+      if (!isTrusted(event)) return { ok: false }
+      const windows = scriptRuntimes.get(id)?.windows || []
+      const win =
+        windows.find((w) => !w.isDestroyed() && userscriptSenders.get(w.webContents.id)?.ready) ||
+        windows.find((w) => !w.isDestroyed())
+      if (!win) return { ok: false, error: '页面尚未就绪，请检查脚本日志或网络。' }
+      win.setSkipTaskbar(false)
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+      return { ok: true }
+    })
     ipcMain.on('newoj:userscript-sync', (event, payload) => {
-      const scriptId = userscriptSenders.get(event.sender.id)
-      if (!scriptId || !payload || payload.id !== scriptId) {
+      const { scriptId, browser } = userscriptSenders.get(event.sender.id) || {}
+      if (
+        !scriptId ||
+        !payload ||
+        payload.id !== scriptId ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !browser.allowed(event.senderFrame.url)
+      ) {
         event.returnValue = undefined
         return
       }
@@ -1645,7 +1672,7 @@ function boot() {
           const store = userscriptValues[scriptId]
           result = store && Object.prototype.hasOwnProperty.call(store, key) ? store[key] : fallback
         } else if (op === 'set') {
-          if (key) {
+          if (key && key !== '__proto__') {
             if (!userscriptValues[scriptId] || typeof userscriptValues[scriptId] !== 'object')
               userscriptValues[scriptId] = {}
             userscriptValues[scriptId][key] = value
@@ -1664,6 +1691,24 @@ function boot() {
         } else if (op === 'menu') {
           userscriptMenuSeq += 1
           result = userscriptMenuSeq
+          browser.register(result, String(payload.name))
+        } else if (op === 'unmenu') {
+          browser.remove(payload.command)
+          result = true
+        } else if (op === 'prompt') {
+          askText(
+            BrowserWindow.fromWebContents(event.sender),
+            '用户脚本 · ' + new URL(event.sender.getURL()).host,
+            payload.label,
+            payload.initial
+          )
+            .then((answer) => {
+              event.returnValue = answer
+            })
+            .catch(() => {
+              event.returnValue = null
+            })
+          return
         } else if (op === 'open') {
           if (typeof payload.url === 'string' && /^https?:\/\//i.test(payload.url))
             shell.openExternal(payload.url).catch(() => {})
@@ -1681,10 +1726,15 @@ function boot() {
                 body: text,
                 icon: windowIcon,
               })
+              const command = ++userscriptMenuSeq
+              const sender = event.sender
+              notification.once('click', () => {
+                if (!sender.isDestroyed()) sender.send('newoj:script-command', command)
+              })
               notification.show()
+              result = command
             }
           }
-          result = true
         } else if (op === 'clipboard') {
           clipboard.writeText(String(payload.text ?? ''))
           result = true

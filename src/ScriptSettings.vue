@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import {
   Plus,
+  Globe,
   Pencil,
   Trash2,
   ScrollText,
@@ -251,6 +252,15 @@ async function onDrop(event) {
   }
 }
 
+async function showPage(script) {
+  error.value = ''
+  try {
+    const result = await props.desktop.openScriptPage(script.id)
+    if (!result.ok) error.value = result.error || '无法打开脚本页面'
+  } catch {
+    error.value = '请更新 NewOJ 桌面版后重试'
+  }
+}
 async function importFile() {
   error.value = ''
   try {
@@ -422,6 +432,13 @@ onBeforeUnmount(() => clearInterval(poll))
             ></button>
           </div>
           <div class="script-actions">
+            <button
+              v-if="script.userscript && script.enabled"
+              class="script-action open-script-page"
+              @click="showPage(script)"
+            >
+              <Globe />打开网页
+            </button>
             <button class="script-action" @click="edit(script)" :disabled="updating"><Pencil />编辑</button>
             <button
               class="script-action"
@@ -474,7 +491,8 @@ onBeforeUnmount(() => clearInterval(poll))
         </label>
       </div>
       <p v-if="draftUserscript" class="script-userscript-tip">
-        <ShieldAlert />用户脚本将在启用后，按 @match 规则加载后台页面。
+        <ShieldAlert />启用后点击「打开网页」，在独立窗口中使用脚本。Ctrl+L
+        输入匹配网址，可从「脚本菜单」调整选项。
       </p>
       <div class="script-editor-head">
         <span>脚本内容</span>

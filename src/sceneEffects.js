@@ -46,15 +46,6 @@ export function sceneEffects(canvas, mountain) {
     if (pool.length >= 68) pool.shift()
     pool.push({ type, x, y, life, age: 0, s: 1, phase: rand(0, tau), dx: 0, dy: 0, ...options })
   }
-  function fire(x, y) {
-    for (let i = 0; i < 14; i++)
-      push('ember', x + rand(-7, 7), y, rand(0.63, 1.65), {
-        dx: rand(-48, 45),
-        dy: rand(15, 58),
-        age: -i * 0.033,
-        s: rand(0.5, 1.55),
-      })
-  }
   function meteors(x, y) {
     for (let i = 0; i < 4; i++)
       push('meteor', x + rand(-58, 65), y + rand(-16, 20), rand(0.76, 1.16), {
@@ -251,9 +242,6 @@ export function sceneEffects(canvas, mountain) {
           if (p.cool) glint(x, y, p.s * (1 - a), '#e2fcff')
           else light(x, y, p.s * 12)
           break
-        case 'ember':
-          light(x + sin(a * 8 + p.phase) * 5, y, p.s * 8)
-          break
         case 'bird':
           gull(p.x + p.dx * a, y + sin(a * 7) * 8, p.s * (1 - a * 0.52), p.phase + a * 21, Math.sign(p.dx))
           break
@@ -292,7 +280,6 @@ export function sceneEffects(canvas, mountain) {
   }
   return {
     paint,
-    fire,
     touch,
     breeze: ribbon.follow,
     release: ribbon.release,

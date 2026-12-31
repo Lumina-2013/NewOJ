@@ -79,7 +79,7 @@ export const examples = [
   ],
 }))
 export const starter = {
-  cpp: `#include <iostream>
+  cpp: `#include <bits/stdc++.h>
 using namespace std;
 
 int main() {
@@ -93,7 +93,7 @@ int main(void) {
     return 0;
 }`,
 }
-export const code = `#include <iostream>
+export const code = `#include <bits/stdc++.h>
 using namespace std;
 
 const int N = 100010;

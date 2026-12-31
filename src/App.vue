@@ -915,6 +915,8 @@ onBeforeUnmount(() => {
       @sync="sync()"
     />
     <ProblemBank
+      :dark="settings.dark"
+      :motion="settings.motion"
       ref="bank"
       v-show="home && homeTab === 'bank'"
       :active="home && homeTab === 'bank'"

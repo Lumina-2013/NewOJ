@@ -95,3 +95,29 @@ export function userscriptUrls(meta, limit = 3) {
   }
   return urls
 }
+
+// Check the committed document URL, including redirects. Host wildcards never
+// cross a path boundary, and a fragment does not change a script's scope.
+export function matchesPage(meta, address) {
+  let url
+  try {
+    url = new URL(address)
+  } catch {
+    return false
+  }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return false
+  function matches(pattern) {
+    const parts = pattern.match(/^(https?|\*):\/\/([^/]+)(\/.*)?$/i)
+    if (!parts) return false
+    const [, scheme, domain, path = '/*'] = parts
+    if (scheme !== '*' && scheme.toLowerCase() + ':' !== url.protocol) return false
+    const host = domain.toLowerCase()
+    const actual = host.includes(':') ? url.host : url.hostname
+    const ok =
+      host === '*' ||
+      host === actual ||
+      (host.startsWith('*.') && (actual === host.slice(2) || actual.endsWith(host.slice(1))))
+    return ok && wildcardRegex(path).test(url.pathname + url.search)
+  }
+  return [...meta.matches, ...meta.includes].some(matches) && !meta.excludes.some(matches)
+}

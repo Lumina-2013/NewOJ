@@ -29,8 +29,8 @@
   --sheet: #ffffffed;
   --rim: #ffffffea;
   --depth: 0 1px 1px #265a8112, 0 9px 32px -18px #1856822e;
-  --action: linear-gradient(117deg, #0867bf 0%, #007fc0 55%, #008f9e 110%);
-  --lens: inset 0 1px 0 #ffffff7d, inset 0 -1px 1px #0034722e, 0 4px 12px -3px #0075b24a;
+  --action: #105881;
+  --action-hover: #086c91;
   --haze:
     radial-gradient(79% 50% at 12% 5%, #cfeafa94, transparent),
     radial-gradient(65% 72% at 100% 75%, #d4f4f094, transparent),
@@ -66,8 +66,8 @@
   --sheet: #102338ed;
   --rim: #c4efff22;
   --depth: 0 1px 1px #05101d47, 0 14px 36px -16px #020e2052;
-  --action: linear-gradient(116deg, #0758c4, #0075bd 54%, #008e9b 110%);
-  --lens: inset 0 1px 0 #dcfcff66, inset 0 -1px 1px #0034722e, 0 3px 15px #058ace20;
+  --action: #166a94;
+  --action-hover: #197da6;
   --haze:
     radial-gradient(65% 64% at 5% 0%, #10365d99, transparent),
     radial-gradient(60% 61% at 98% 92%, #093d464a, transparent), linear-gradient(145deg, #081526, #0d192a 70%);
@@ -332,74 +332,43 @@
   font-size: 14px;
   font-weight: 600;
 }
-.app .go,
 .app .primary,
+.app .hub .go,
 .app .run {
-  border-radius: 99px;
+  border-radius: 12px;
 }
 .app .primary,
-.app .go {
-  color: white;
+.app .hub .go {
   background: var(--action);
-  border: 1px solid #ffffff40;
-  text-shadow: 0 1px 2px #094d8c38;
-  box-shadow: var(--lens);
+  color: #fff;
+  border: 0;
+  text-shadow: none;
+  box-shadow: none;
+  transition:
+    background-color 0.2s ease,
+    transform 0.22s var(--ease);
 }
 .app .primary:not(:disabled):hover,
 .app .hub .go:not(:disabled):hover {
   color: #fff;
-  background: var(--action);
-  transform: translateY(-2px);
-  box-shadow:
-    var(--lens),
-    0 9px 18px -9px #0268aa77;
+  background: var(--action-hover);
+  box-shadow: none;
+  transform: none;
 }
 .app .hub .landscape .go {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 0 7px 0 21px;
-  min-height: 47px;
-  border: 1px solid #ffffff80;
-  gap: 14px;
-  background: linear-gradient(112deg, #085dbc 1%, #0088be 70%, #009fa7 107%);
-  box-shadow:
-    inset 0 2px 3px #c8ffff80,
-    inset 0 -2px 3px #0038663d,
-    0 5px 14px -3px #0067a74a;
-}
-.app .hub .landscape .go:before {
-  position: absolute;
-  z-index: -1;
-  content: '';
-  inset: 1px 4px 54%;
-  border-radius: 99px 99px 80% 40%;
-  opacity: 0.75;
-  background: linear-gradient(174deg, #e5ffff68, #e5ffff00 82%);
-}
-.app .hub .landscape .go:after {
-  position: absolute;
-  z-index: -1;
-  content: '';
-  inset: -3px;
-  background: linear-gradient(110deg, transparent 35%, #efffff55 51%, transparent 67%);
-  transform: translateX(-110%);
-  transition: transform 0.67s var(--ease);
-}
-.app .hub .landscape .go:hover:not(:disabled):after {
-  transform: translateX(110%);
+  min-height: 44px;
+  padding: 0 18px 0 20px;
+  gap: 15px;
+  font-size: 15px;
+  font-weight: 600;
 }
 .app .hub .landscape .go svg {
-  height: 31px;
-  width: 31px;
-  padding: 6px;
-  background: #ffffff27;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px #ffffff59;
+  height: 18px;
+  width: 18px;
+  stroke-width: 1.9;
 }
 .app .hub .landscape .go:hover svg {
-  transform: translateX(1px);
-  background: #ffffff42;
+  transform: translateX(3px);
 }
 .app .hub .landscape .go:active:not(:disabled),
 .app .primary:active:not(:disabled) {
@@ -559,13 +528,9 @@
     font-size: 13px;
     min-height: 37px;
     gap: 7px;
-    padding: 0 5px 0 14px;
+    padding: 0 14px;
   }
-  .app .hub .landscape .go svg {
-    height: 25px;
-    width: 25px;
-    padding: 5px;
-  }
+
   .app .hub .entryline .openline {
     gap: 8px;
   }

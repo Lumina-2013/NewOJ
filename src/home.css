@@ -73,7 +73,7 @@ button.marked {
     600 17px 'JetBrains Mono',
     monospace;
 }
-.jump-form button {
+.app .jump-form button {
   background: var(--action);
   color: white;
   width: 32px;
@@ -81,10 +81,16 @@ button.marked {
   border-radius: 50%;
   flex: none;
 }
-.jump-form button:not(:disabled):hover {
+.app .jump-form button:not(:disabled):hover {
   color: white;
-  background: var(--accent);
-  transform: translateX(1px);
+  background: var(--action-hover);
+}
+.jump-form button svg {
+  pointer-events: none;
+  transition: transform 0.22s var(--ease);
+}
+.jump-form button:not(:disabled):hover svg {
+  transform: translateX(1.5px);
 }
 .jump-tip {
   font-size: 12px;

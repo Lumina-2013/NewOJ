@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isUserscript, parseUserscript, userscriptUrls } from '../electron/userscripts.mjs'
+import { isUserscript, parseUserscript, matchesPage, userscriptUrls } from '../electron/userscripts.mjs'
 
 const sample = `// ==UserScript==
 // @name         Demo Helper
@@ -42,18 +42,26 @@ test('把 @match 转换为后台页面地址并应用 @exclude', () => {
   ])
 })
 
-test('桌面示例脚本可被识别并生成 github 后台页面', async () => {
+test('可选用户脚本样例能识别目标网站和存储权限', { skip: !process.env.NEWOJ_GITHUB_SCRIPT }, async () => {
   const { readFile } = await import('node:fs/promises')
-  let code
-  try {
-    code = await readFile('C:/Users/admin/Desktop/Github Enhancement - High Speed Download-2.6.41.js', 'utf8')
-  } catch {
-    return // example file is only on the author's machine
-  }
-  assert.equal(isUserscript(code), true)
+  const code = await readFile(process.env.NEWOJ_GITHUB_SCRIPT, 'utf8')
+  assert.ok(isUserscript(code))
   const meta = parseUserscript(code)
-  assert.equal(meta.name, 'Github Enhancement - High Speed Download')
-  const urls = userscriptUrls(meta)
-  assert.ok(urls.includes('https://github.com/'))
+  assert.ok(userscriptUrls(meta).includes('https://github.com/'))
   assert.ok(meta.grants.includes('GM_getValue'))
+})
+
+test('用户脚本只在目标域和路径注入，重定向后再次核对', () => {
+  const meta = parseUserscript(
+    '// ==UserScript==\n// @match *://github.com/*\n// @exclude https://github.com/private/*\n// ==/UserScript=='
+  )
+  assert.ok(matchesPage(meta, 'https://github.com/org/project/releases?x=2#tag'))
+  for (const url of [
+    'https://github.com.evil.test/',
+    'https://github.com@other.test/',
+    'https://github.com/private/x',
+    'file:///tmp/test',
+    'about:blank',
+  ])
+    assert.ok(!matchesPage(meta, url))
 })

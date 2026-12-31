@@ -15,16 +15,19 @@ import {
   Pause,
   RefreshCw,
   Search,
-  Tags,
   X,
 } from 'lucide-vue-next'
 import { bankTask, bankStatus, createBankCache, filterBank, parseId, perPage, rates } from './problemBank'
 import { idOf, sampleRows } from './library'
 import { statusNames } from './progress'
 import { letter } from './session'
+import TypePicker from './TypePicker.vue'
 import './bank.css'
+const sailing = computed(
+  () => import.meta.env.BASE_URL + (props.dark ? 'sailing-night.webp' : 'sailing.webp')
+)
 
-const props = defineProps(['api', 'active', 'user', 'progress', 'favorites', 'loading'])
+const props = defineProps(['api', 'active', 'motion', 'dark', 'user', 'progress', 'favorites', 'loading'])
 const emit = defineEmits(['login', 'favorite', 'solve', 'demo'])
 const field = ref(),
   scroller = ref()
@@ -83,7 +86,7 @@ let revision = 0,
 
 function discover(items) {
   const added = items.flatMap((item) => item.tags)
-  if (added.length) types.value = [...new Set([...types.value, ...added])].slice(0, 500)
+  if (added.length) types.value = [...new Set([...types.value, ...added])]
 }
 function stop() {
   ++revision
@@ -244,25 +247,9 @@ watch(
 <template>
   <div class="home-scroll bank-page" ref="scroller" role="main" aria-label="题库">
     <div class="hub" :class="{ 'in-view': active }">
-      <div class="bank-heading">
-        <div>
-          <h1>题库</h1>
-          <p v-if="user">
-            LBOJ <span>·</span> {{ across ? '跨页筛选' : '第 ' + current + ' / ' + pages + ' 页' }}
-          </p>
-          <p v-else>内置练习 <span>·</span> 登录后查看 LBOJ 原站题库</p>
-        </div>
-        <div class="spacer"></div>
-        <button class="quiet" :disabled="loading || !rows.length || pending" @click="random">
-          <Dices />随机一题
-        </button>
-        <button v-if="!user" class="primary" @click="emit('login')">登录 LBOJ<ArrowRight /></button>
-        <button v-else class="icon" title="刷新题库" :disabled="pending" @click="loadPage(current, true)">
-          <RefreshCw :class="{ spin: pending }" />
-        </button>
-      </div>
-      <section class="paper bank-sheet">
-        <div class="bank-filters">
+      <section class="bank-hero" aria-label="题库检索" :class="{ sailing: active && motion }">
+        <img v-if="active" :src="sailing" alt="" draggable="false" />
+        <div class="bank-tools">
           <form class="find bank-query" @submit.prevent="find">
             <Search /><input
               type="search"
@@ -277,19 +264,27 @@ watch(
             </button>
             <kbd v-else-if="!query">Ctrl K</kbd>
           </form>
-          <div class="find type-query">
-            <Tags /><input
-              v-model="tag"
-              type="search"
-              list="bank-types"
-              placeholder="题目类型"
-              maxlength="80"
-              aria-label="题目类型"
-            />
-            <datalist id="bank-types">
-              <option v-for="name in knownTags" :key="name" :value="name" />
-            </datalist>
+
+          <div class="bank-actions">
+            <button class="primary" :disabled="loading || !rows.length || pending" @click="random">
+              <Dices />随机一题
+            </button>
+            <button v-if="!user" class="quiet" @click="emit('login')">登录同步题库<ArrowRight /></button>
+            <button
+              v-else
+              class="quiet"
+              title="刷新题库"
+              :disabled="pending"
+              @click="loadPage(current, true)"
+            >
+              <RefreshCw :class="{ spin: pending }" />刷新
+            </button>
           </div>
+        </div>
+      </section>
+      <section class="paper bank-sheet">
+        <div class="bank-filters">
+          <TypePicker v-model="tag" :options="knownTags" :active="active" />
           <select v-model="rate" aria-label="通过率" :disabled="!user">
             <option v-for="r in rates" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
